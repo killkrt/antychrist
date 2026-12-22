@@ -1,0 +1,6 @@
+{
+  // The simulation compiles without browser or Node types, so it cannot depend on either.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2023"], "types": [] },
+  "include": ["src/sim", "src/players"]
+}

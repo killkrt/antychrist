@@ -1,0 +1,37 @@
+/* Bare working page: the real look is designed in M2. */
+body {
+  margin: 0;
+  padding: 16px;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  background: #1d1813;
+  color: #f2e8d8;
+  font: 16px/1.4 system-ui, sans-serif;
+}
+p {
+  margin: 0;
+  font-size: 20px;
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: #3a3027;
+  border: 1px solid #6b5a48;
+  border-radius: 6px;
+  padding: 4px 12px;
+}
+button[aria-pressed='true'] {
+  background: #f2e8d8;
+  color: #1d1813;
+}
+canvas {
+  max-width: 100%;
+  max-height: calc(100vh - 130px);
+}
