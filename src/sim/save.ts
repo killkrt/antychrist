@@ -1,7 +1,7 @@
 import type { GameState } from './game.ts';
 
 /** Raise it whenever the shape of GameState changes: older files are then refused instead of misread. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 const TYPED_ARRAYS = { Uint8Array, Uint16Array, Int32Array, Float32Array } as const;
 type TypedArrayName = keyof typeof TYPED_ARRAYS;

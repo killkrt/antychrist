@@ -1,7 +1,8 @@
-import { momentAt } from './clock.ts';
+import { momentAt, TICKS_PER_DAY } from './clock.ts';
 import type { GameState } from './game.ts';
+import { gap } from './map.ts';
 import { nextFloat, pick, pickWeighted } from './rng.ts';
-import { FOOD } from './tuning.ts';
+import { ANT, FOOD } from './tuning.ts';
 
 export type FoodKind = keyof typeof FOOD.loads;
 
@@ -11,11 +12,14 @@ export interface FoodSource {
   cell: number;
   loads: number;
   bornTick: number;
+  /** Last time an ant touched it; the birth tick until then. */
+  lastVisitTick: number;
 }
 
-/** Food waiting on the first morning, close enough to be found soon. */
+/** Food waiting on the first morning: one source close by, the others not far. */
 export function placeFirstFood(state: GameState): void {
-  for (let i = 0; i < FOOD.atStart; i++) {
+  addSource(state, freeSites(state).filter((site) => site.band === 'near'));
+  for (let i = 1; i < FOOD.atStart; i++) {
     addSource(state, freeSites(state).filter((site) => site.band !== 'far'));
   }
 }
@@ -23,6 +27,53 @@ export function placeFirstFood(state: GameState): void {
 export function growFoodAtDawn(state: GameState): void {
   if (state.food.length >= FOOD.maxSources) return;
   if (nextFloat(state.rng) < FOOD.dawnChance) addSource(state, freeSites(state));
+  for (let missing = FOOD.minSources - state.food.length; missing > 0; missing--) addSource(state, freeSites(state));
+}
+
+/** Food changes by itself: fruit rots, honeydew refills while someone comes for it (§4.6). */
+export function ageFood(state: GameState): void {
+  for (const source of state.food) {
+    const age = state.tick - source.bornTick;
+    if (
+      source.kind === 'honeydew' &&
+      source.loads < FOOD.loads.honeydew &&
+      age % FOOD.honeydew.refillTicks === 0
+    ) {
+      source.loads++;
+    }
+  }
+  state.food = state.food.filter((source) => !isGone(state, source));
+}
+
+function isGone(state: GameState, source: FoodSource): boolean {
+  switch (source.kind) {
+    case 'honeydew':
+      return state.tick - source.lastVisitTick >= FOOD.honeydew.abandonedDays * TICKS_PER_DAY;
+    case 'fruit':
+      return source.loads === 0 || state.tick - source.bornTick >= FOOD.fruitDays * TICKS_PER_DAY;
+    default:
+      return source.loads === 0;
+  }
+}
+
+/** The source an ant on this cell can touch, if any. */
+export function sourceWithinReach(state: GameState, cell: number): FoodSource | undefined {
+  // Sources stand several cells apart, so at most one is this close. 1.5 takes in the diagonals.
+  return state.food.find((source) => gap(state.map, source.cell, cell) <= ANT.touch * 1.5);
+}
+
+/** Where the smell of food comes from, for an ant on this cell; undefined when there is none. */
+export function smelledFood(state: GameState, cell: number): number | undefined {
+  return state.food.find((source) => source.loads > 0 && gap(state.map, source.cell, cell) <= ANT.smell)?.cell;
+}
+
+/** Takes one load and says how exciting the find was; undefined when nothing is left. */
+export function takeLoad(state: GameState, source: FoodSource): number | undefined {
+  source.lastVisitTick = state.tick;
+  if (source.loads === 0) return undefined;
+  const plenty = Math.min(1, source.loads / FOOD.plentyLoads);
+  source.loads--;
+  return FOOD.richness[source.kind] * (FOOD.scantRichness + (1 - FOOD.scantRichness) * plenty);
 }
 
 function freeSites(state: GameState) {
@@ -38,5 +89,6 @@ function addSource(state: GameState, sites: { cell: number }[]): void {
     cell: pick(state.rng, sites).cell,
     loads: FOOD.loads[kind],
     bornTick: state.tick,
+    lastVisitTick: state.tick,
   });
 }

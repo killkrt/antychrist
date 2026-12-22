@@ -12,7 +12,8 @@ import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { PLAYERS } from '../src/players/index.ts';
 import type { PlayerName } from '../src/players/index.ts';
-import { DAYS_PER_YEAR, TICKS_PER_DAY } from '../src/sim/clock.ts';
+import { DAYS_PER_YEAR, momentAt, TICKS_PER_DAY } from '../src/sim/clock.ts';
+import { workersOf } from '../src/sim/colony.ts';
 import { advance, createGame } from '../src/sim/game.ts';
 import type { GameState } from '../src/sim/game.ts';
 import { findImpossible } from '../src/sim/invariants.ts';
@@ -41,9 +42,11 @@ if ((options.save || options.load) && games !== 1) fail('--save and --load work 
 interface Row {
   seed: number;
   days: number;
-  'open %': number;
-  'sheltered %': number;
-  'sites beyond clearing': number;
+  outcome: string;
+  'peak workers': number;
+  'workers at end': number;
+  'loads collected': number;
+  starved: number;
   'food appeared': number;
   actions: number;
   fingerprint: string;
@@ -57,18 +60,20 @@ for (let i = 0; i < games; i++) {
   const state = options.load ? deserializeGame(readFileSync(options.load, 'utf8')) : createGame(firstSeed + i);
   const impossible = play(state);
   const seconds = (performance.now() - started) / 1000;
-  const ground = inspectMap(state.map);
-  const problems = [...ground.problems, ...impossible];
+  const problems = [...inspectMap(state.map).problems, ...impossible];
   if (problems.length > 0) {
     broken++;
     console.error(`Seed ${state.seed}: ${problems.join('; ')}`);
   }
+  const { extinctTick, peakWorkers, loadsCollected, starved } = state.colony;
   rows.push({
     seed: state.seed,
     days: state.tick / TICKS_PER_DAY,
-    'open %': Math.round(ground.openShare * 100),
-    'sheltered %': Math.round(ground.shelteredShare * 100),
-    'sites beyond clearing': ground.sitesBeyondClearing,
+    outcome: extinctTick === null ? 'alive' : `extinct on day ${momentAt(extinctTick).day}`,
+    'peak workers': peakWorkers,
+    'workers at end': workersOf(state),
+    'loads collected': loadsCollected,
+    starved,
     'food appeared': state.nextFoodId - 1,
     actions: state.actions.length,
     fingerprint: fingerprint(state),
@@ -81,12 +86,14 @@ for (let i = 0; i < games; i++) {
 }
 
 console.table(rows);
-const average = (key: 'open %' | 'sheltered %' | 'food appeared' | 'seconds') =>
+const average = (key: 'peak workers' | 'workers at end' | 'loads collected' | 'food appeared' | 'seconds') =>
   (rows.reduce((sum, row) => sum + row[key], 0) / rows.length).toFixed(2);
 console.log(`Player "${options.player}", ${games} game(s), ${broken} with problems.`);
 console.log(
-  `Averages: open ${average('open %')}%, sheltered ${average('sheltered %')}%, ` +
-    `food appeared ${average('food appeared')}, ${average('seconds')} s per game.`,
+  `Alive ${rows.filter((row) => row.outcome === 'alive').length}/${games}. ` +
+    `Averages: peak ${average('peak workers')} workers, ${average('workers at end')} at the end, ` +
+    `${average('loads collected')} loads collected, food appeared ${average('food appeared')} times, ` +
+    `${average('seconds')} s per game.`,
 );
 if (broken > 0) process.exitCode = 1;
 

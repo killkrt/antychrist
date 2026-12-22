@@ -10,6 +10,11 @@ export class Pacer {
   speed: Speed = 'normal';
   private owed = 0;
 
+  /** How much of the next tick has gone by, in [0, 1). */
+  get fraction(): number {
+    return this.owed;
+  }
+
   ticksFor(elapsedMs: number): number {
     if (this.speed === 'paused') return 0;
     this.owed += (Math.min(elapsedMs, MAX_ELAPSED_MS) / 1000) * TIME.ticksPerSecond * SPEEDS[this.speed];

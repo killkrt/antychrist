@@ -1,23 +1,52 @@
 /* Bare working page: the real look is designed in M2. */
 body {
   margin: 0;
-  padding: 16px;
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  background: #1d1813;
+  overflow: hidden;
+  background: #2b2622;
   color: #f2e8d8;
   font: 16px/1.4 system-ui, sans-serif;
 }
-p {
-  margin: 0;
-  font-size: 20px;
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  outline: none;
 }
-nav {
+header,
+footer {
+  position: fixed;
+  left: 12px;
+  right: 12px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 8px 20px;
+  pointer-events: none;
+}
+header {
+  top: 12px;
+}
+footer {
+  bottom: 12px;
+  font-size: 13px;
+}
+header > *,
+footer > * {
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: #1d1813d9;
+  font-variant-numeric: tabular-nums;
+}
+nav p {
+  margin: 0 4px 0 12px;
+}
+nav {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  margin-left: auto;
+  pointer-events: auto;
 }
 button {
   font: inherit;
@@ -30,8 +59,4 @@ button {
 button[aria-pressed='true'] {
   background: #f2e8d8;
   color: #1d1813;
-}
-canvas {
-  max-width: 100%;
-  max-height: calc(100vh - 130px);
 }

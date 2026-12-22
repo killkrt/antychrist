@@ -1,5 +1,9 @@
+import { moveAnts } from './ants.ts';
+import type { Ant } from './ants.ts';
 import { isDawnStart, isYearOver } from './clock.ts';
-import { growFoodAtDawn, placeFirstFood } from './food.ts';
+import { createColony, runNest, welcome } from './colony.ts';
+import type { Colony } from './colony.ts';
+import { ageFood, growFoodAtDawn, placeFirstFood } from './food.ts';
 import type { FoodSource } from './food.ts';
 import type { GameMap } from './map.ts';
 import { generateMap } from './mapgen.ts';
@@ -7,8 +11,11 @@ import { act, createPlayerScents } from './player.ts';
 import type { PlayerAction, PlayerScents } from './player.ts';
 import { createRng } from './rng.ts';
 import type { Rng } from './rng.ts';
+import { createColonyScents, updateTrail } from './scents.ts';
+import type { ColonyScents } from './scents.ts';
 
 const EVENTS_STREAM = 2;
+const ANTS_STREAM = 3;
 
 /**
  * A whole game. Everything that affects what happens next is in here, as plain
@@ -17,10 +24,18 @@ const EVENTS_STREAM = 2;
 export interface GameState {
   seed: number;
   tick: number;
+  /** Chance in the world: what appears, and where. */
   rng: Rng;
+  /** Chance in the ants, kept apart so that what they do does not change what appears. */
+  antRng: Rng;
   map: GameMap;
   food: FoodSource[];
   nextFoodId: number;
+  colony: Colony;
+  /** The workers outside the nest. */
+  ants: Ant[];
+  nextAntId: number;
+  scents: ColonyScents;
   playerScents: PlayerScents;
   /** Every action of the player so far, in order. */
   actions: PlayerAction[];
@@ -30,19 +45,28 @@ export function createGame(seed: number): GameState {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
     throw new Error(`A seed is a whole number from 0 to ${0xffffffff}, not ${seed}`);
   }
-  const map = generateMap(seed);
-  const state: GameState = {
+  const state = settle(seed, generateMap(seed));
+  placeFirstFood(state);
+  return state;
+}
+
+/** A new colony on a given map, with no food yet. */
+export function settle(seed: number, map: GameMap): GameState {
+  return {
     seed,
     tick: 0,
     rng: createRng(seed, EVENTS_STREAM),
+    antRng: createRng(seed, ANTS_STREAM),
     map,
     food: [],
     nextFoodId: 1,
+    colony: createColony(),
+    ants: [],
+    nextAntId: 1,
+    scents: createColonyScents(map),
     playerScents: createPlayerScents(map.terrain.length),
     actions: [],
   };
-  placeFirstFood(state);
-  return state;
 }
 
 /** Moves the world one tick forward. Does nothing once the year is over. */
@@ -50,6 +74,10 @@ export function advance(state: GameState): void {
   if (isYearOver(state.tick)) return;
   state.tick++;
   if (isDawnStart(state.tick) && !isYearOver(state.tick)) growFoodAtDawn(state);
+  ageFood(state);
+  welcome(state, moveAnts(state));
+  runNest(state);
+  updateTrail(state.map, state.scents, state.tick);
 }
 
 /** Plays a game again from its seed and its recorded actions, up to a tick. */
