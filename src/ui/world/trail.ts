@@ -10,6 +10,9 @@ const CLEARING_TICKS = 40;
 /** Full traffic, as far as clearing the ground is concerned. */
 const BUSY = 2.5;
 
+/** Share of the clearing done in a second where the player has just painted: at once, but without a jump. */
+const PAINT_PACE = 5;
+
 /** The trail scent, and the way it clears: litter and plants draw back where many ants pass. */
 export function createTrailView(state: GameState, ground: Ground, night: THREE.IUniform<number>) {
   const { size } = state.map;
@@ -17,6 +20,9 @@ export function createTrailView(state: GameState, ground: Ground, night: THREE.I
   const texture = new THREE.DataTexture(pixels, size, size);
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
   const cleared = Float32Array.from(state.scents.trail, (scent) => Math.min(1, scent / BUSY));
+  /** The same for the player's scents, in real time: one paints while the world is still. */
+  const painted = new Float32Array(size * size);
+  let settling = false;
   let lastTick = state.tick;
   // Around the nest and the food the view is always free.
   const kept = new Float32Array(size * size);
@@ -50,16 +56,30 @@ export function createTrailView(state: GameState, ground: Ground, night: THREE.I
     mesh,
     /** Red: scent. Green: how clear the ground is. Blue: the same with a wide margin, for tall plants. */
     texture,
-    update({ scents, food, tick, map }: GameState): void {
+    /** True while the ground is still making room for fresh paint. */
+    get settling(): boolean {
+      return settling;
+    },
+    update({ scents, playerScents, food, tick, map }: GameState, seconds: number): void {
       const share = 1 - Math.exp(-(tick - lastTick) / CLEARING_TICKS);
       lastTick = tick;
       kept.fill(0);
       for (const cell of [map.nest, ...food.map((source) => source.cell)]) kept[cell] = 1;
       for (let i = 0; i < cleared.length; i++) cleared[i] += (Math.min(1, scents.trail[i] / BUSY) - cleared[i]) * share;
-      const near = blurred(cleared, size, 1);
+      const { recall, repulsion, alarm } = playerScents;
+      const pace = Math.min(1, seconds * PAINT_PACE);
+      settling = false;
+      for (let i = 0; i < painted.length; i++) {
+        const wanted = Number(recall[i] > tick || repulsion[i] > tick || alarm[i] > tick);
+        if (painted[i] === wanted) continue;
+        painted[i] = Math.abs(wanted - painted[i]) < 0.02 ? wanted : painted[i] + (wanted - painted[i]) * pace;
+        settling = true;
+      }
+      const near = blurred(cleared.map((share, i) => Math.max(share, painted[i])), size, 1);
       const wide = blurred(near, size, 2);
       const free = blurred(kept, size, 2, 2);
-      const smooth = blurred(scents.trail, size, 1);
+      // Repulsion covers the trail for everyone, the player included.
+      const smooth = blurred(scents.trail.map((scent, i) => (repulsion[i] > tick ? 0 : scent)), size, 1);
       for (let i = 0; i < cleared.length; i++) {
         // The square root keeps young, weak trails visible next to busy ones.
         pixels[i * 4] = 255 * Math.sqrt(Math.min(1, smooth[i] / (TRAIL.max * 0.75)));
@@ -70,7 +90,7 @@ export function createTrailView(state: GameState, ground: Ground, night: THREE.I
     },
     dispose: () => texture.dispose(),
   };
-  view.update(state);
+  view.update(state, 1);
   return view;
 }
 

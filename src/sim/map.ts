@@ -53,6 +53,22 @@ export function gap(map: GameMap, a: number, b: number): number {
   return Math.sqrt(dx * dx + dy * dy);
 }
 
+/** Cells within a radius of a place, the place included. */
+export function cellsWithin(map: GameMap, place: number, radius: number): number[] {
+  const cells: number[] = [];
+  const reach = Math.floor(radius);
+  const x = xOf(map, place);
+  const y = yOf(map, place);
+  for (let dy = -reach; dy <= reach; dy++) {
+    for (let dx = -reach; dx <= reach; dx++) {
+      if (dx * dx + dy * dy > radius * radius) continue;
+      if (x + dx < 0 || y + dy < 0 || x + dx >= map.size || y + dy >= map.size) continue;
+      cells.push(cellAt(map, x + dx, y + dy));
+    }
+  }
+  return cells;
+}
+
 export function isPassable(map: GameMap, cell: number): boolean {
   return STEP_COST[map.terrain[cell] as Terrain] !== Infinity;
 }
@@ -92,6 +108,100 @@ export function forEachStep(map: GameMap, cell: number, visit: (next: number, co
     }
   }
 }
+
+/** All the steps of a finished map, listed once: what `forEachStep` visits, in the same order. */
+export interface Steps {
+  /** The steps from a cell are the entries from `first[cell]` up to `first[cell + 1]`. */
+  first: Int32Array;
+  to: Int32Array;
+  cost: Uint8Array;
+  /** 0–7 clockwise from east. */
+  heading: Uint8Array;
+}
+
+/** Heading of a step by (dy + 1) * 3 + dx + 1; the middle entry is never used. */
+const HEADINGS = [5, 6, 7, 4, -1, 0, 3, 2, 1];
+const listed = new WeakMap<GameMap, Steps>();
+
+/** Only for maps that no longer change: the list is made at the first call. */
+export function stepsOf(map: GameMap): Steps {
+  const known = listed.get(map);
+  if (known) return known;
+  const cells = map.size * map.size;
+  const steps: Steps = {
+    first: new Int32Array(cells + 1),
+    to: new Int32Array(cells * 8),
+    cost: new Uint8Array(cells * 8),
+    heading: new Uint8Array(cells * 8),
+  };
+  let count = 0;
+  for (let cell = 0; cell < cells; cell++) {
+    steps.first[cell] = count;
+    forEachStep(map, cell, (next, cost) => {
+      const dx = xOf(map, next) - xOf(map, cell);
+      const dy = yOf(map, next) - yOf(map, cell);
+      steps.to[count] = next;
+      steps.cost[count] = cost;
+      steps.heading[count++] = HEADINGS[(dy + 1) * 3 + dx + 1];
+    });
+  }
+  steps.first[cells] = count;
+  listed.set(map, steps);
+  return steps;
+}
+
+/**
+ * Cost of the cheapest way to each cell when entering a cell costs `weight` times the usual,
+ * -1 if unreachable. Same result as `walkFrom` with weights of 1, but fast enough to run during play.
+ */
+export function weighedCosts(map: GameMap, start: number, weight: Float32Array): Int32Array {
+  const { first, to, cost: stepCost } = stepsOf(map);
+  const cells = weight.length;
+  const cost = new Int32Array(cells).fill(-1);
+  const settled = new Uint8Array(cells);
+  let dearest = 1;
+  for (let cell = 0; cell < cells; cell++) if (weight[cell] > dearest) dearest = weight[cell];
+  // One bucket per cost, as in `walkFrom`, but as linked lists of entries and in a ring as long as the dearest step.
+  const ring = Math.ceil(dearest * MAX_STEP_COST) + 2;
+  const head = new Int32Array(ring).fill(-1);
+  // Each step is taken at most once, so there are never more entries than steps.
+  const cellOf = new Int32Array(first[cells] + 1);
+  const after = new Int32Array(first[cells] + 1);
+  let entries = 1;
+  let waiting = 1;
+  cost[start] = 0;
+  cellOf[0] = start;
+  after[0] = -1;
+  head[0] = 0;
+  for (let current = 0, slot = 0; waiting > 0; current++, slot = slot + 1 === ring ? 0 : slot + 1) {
+    while (head[slot] >= 0) {
+      const entry = head[slot];
+      head[slot] = after[entry];
+      waiting--;
+      const cell = cellOf[entry];
+      if (settled[cell] === 1) continue;
+      settled[cell] = 1;
+      const end = first[cell + 1];
+      for (let i = first[cell]; i < end; i++) {
+        const next = to[i];
+        if (settled[next] === 1) continue;
+        const weighed = weight[next] === 1 ? stepCost[i] : Math.max(1, Math.round(stepCost[i] * weight[next]));
+        const total = current + weighed;
+        if (cost[next] !== -1 && cost[next] <= total) continue;
+        cost[next] = total;
+        const place = slot + weighed < ring ? slot + weighed : slot + weighed - ring;
+        cellOf[entries] = next;
+        after[entries] = head[place];
+        head[place] = entries++;
+        waiting++;
+      }
+    }
+  }
+  return cost;
+}
+
+/** The dearest step there is: diagonally onto a root. */
+const MAX_STEP_COST = Math.round(MAP.stepCost.root * 1.4);
 
 export interface Walk {
   /** Cost of the cheapest way to each cell, in tenths of a step on bare ground; -1 if unreachable. */

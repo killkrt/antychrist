@@ -147,5 +147,45 @@ export const TRAIL = {
   faintest: 0.0005,
 } as const;
 
+/** The player's reserve (§5.1). */
+export const ESSENCE = { max: 100, perDay: 100 } as const;
+
 /** Ticks before a painted pheromone is gone (§5.2). */
 export const PHEROMONE_TICKS = { recall: 300, repulsion: 600, alarm: 30 } as const;
+
+export const PHEROMONE = {
+  /** Essence for a cell of Recall or Repulsion, and for one Alarm. */
+  costPerCell: 1,
+  alarmCost: 20,
+  alarmRadius: 4,
+  /** Fresh Recall pulls searching ants like this much trail: more than the busiest one, so that it wins them over. */
+  recallPull: 30,
+  /** Ants off the Recall notice it from this many cells away, more faintly the further they are. */
+  recallReach: 3,
+  /** Walking a cell of fresh Recall counts as this share of its length for an ant going home. */
+  recallShortcut: 0.25,
+  /** Recall works in full until its strength falls to this, so that a road does not break up while it is still plain to see. */
+  recallHolds: 0.5,
+  /** Crossing a repelled or alarmed cell counts as this many times its length for an ant going home. */
+  repulsionDetour: 10,
+  alarmDetour: 6,
+  /** How much a searching ant likes a repelled or alarmed cell, compared with a clean one. */
+  repelledLiking: 0.01,
+  /** Ants running from an Alarm cover this many times the usual ground. */
+  fleePace: 3,
+  /** Ways home are worked out again this often while the player's scents fade. */
+  refreshTicks: 30,
+} as const;
+
+/** What the predators read (§4.5), and how much of it each lets pass. M4 builds on these. */
+export const TRACE = {
+  /** Trail at which a cell starts counting as used, and below which it is abandoned. */
+  usedFrom: 1,
+  abandonedBelow: 0.25,
+  /** Fresh Recall smells like this much trail: harmless by itself, not on top of a busy trail. */
+  recallAsTrail: 8,
+  /** An Alarm smells like this much trail. */
+  alarmAsTrail: 36,
+  /** Bird: ants in the open in one zone. Spider: days of use. Fly: scent in one cell. */
+  thresholds: { density: 10, age: 3, intensity: 10 },
+} as const;

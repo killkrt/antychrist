@@ -1,10 +1,12 @@
 import { smelledFood, sourceWithinReach, takeLoad } from './food.ts';
 import type { FoodKind } from './food.ts';
 import type { GameState } from './game.ts';
-import { forEachStep, gap, xOf, yOf } from './map.ts';
+import { gap, stepsOf } from './map.ts';
+import { ticksLeft } from './player.ts';
 import { intBetween, nextFloat } from './rng.ts';
 import { layTrail } from './scents.ts';
-import { ANT, TRAIL } from './tuning.ts';
+import { isCovered, smelledTrail } from './trace.ts';
+import { ANT, PHEROMONE, TRAIL } from './tuning.ts';
 
 /** An ant outside the nest. Inside, workers are only a number (see colony.ts). */
 export interface Ant {
@@ -16,9 +18,11 @@ export interface Ant {
   left: number;
   /** Direction of the last step, 0–7 clockwise from east. */
   heading: number;
-  goal: 'search' | 'home';
+  goal: 'search' | 'home' | 'flee';
   /** Pays no attention to trail while searching, so the colony never puts all its hopes in one place. */
   scout: boolean;
+  /** How far from the nest Recall has led it so far; 0 if it never walked on any. */
+  led: number;
   /** What it carries home, and how exciting the source was. */
   load: FoodKind | null;
   richness: number;
@@ -27,9 +31,6 @@ export interface Ant {
   /** Ticks since it left the nest. */
   age: number;
 }
-
-/** Heading of a step by (dy + 1) * 3 + dx + 1; the middle entry is never used. */
-const HEADINGS = [5, 6, 7, 4, -1, 0, 3, 2, 1];
 
 export function sendAnt(state: GameState, scout: boolean): void {
   const { nest } = state.map;
@@ -42,6 +43,7 @@ export function sendAnt(state: GameState, scout: boolean): void {
     heading: 0,
     goal: 'search',
     scout,
+    led: 0,
     load: null,
     richness: 0,
     patience: intBetween(state.antRng, ANT.patience),
@@ -54,15 +56,16 @@ export function moveAnts(state: GameState): Ant[] {
   const arrived: Ant[] = [];
   for (const ant of state.ants) {
     ant.age++;
-    ant.left -= ANT.pace;
+    if (ant.goal !== 'flee' && isAlarmed(state, ant.cell)) takeFright(ant);
+    ant.left -= ant.goal === 'flee' ? ANT.pace * PHEROMONE.fleePace : ANT.pace;
     if (ant.left > 0) continue;
     if (ant.goal === 'search') lookAround(state, ant);
     // Checked after looking around: an ant can give up right on the entrance.
-    if (ant.goal === 'home' && ant.cell === state.map.nest) {
+    if (ant.goal !== 'search' && ant.cell === state.map.nest) {
       arrived.push(ant);
       continue;
     }
-    if (ant.goal === 'home') {
+    if (ant.goal !== 'search') {
       if (ant.load) layTrail(state.scents, ant.cell, TRAIL.deposit * ant.richness);
       step(state, ant, homewardLiking);
     } else {
@@ -73,6 +76,17 @@ export function moveAnts(state: GameState): Ant[] {
   }
   if (arrived.length > 0) state.ants = state.ants.filter((ant) => !arrived.includes(ant));
   return arrived;
+}
+
+export function isAlarmed(state: GameState, cell: number): boolean {
+  return ticksLeft(state, 'alarm', cell) > 0;
+}
+
+/** Drops everything and runs for the nest (§5.2). */
+function takeFright(ant: Ant): void {
+  ant.goal = 'flee';
+  ant.load = null;
+  ant.richness = 0;
 }
 
 /** Picks up food within reach, or gives up when it has searched long enough. */
@@ -91,25 +105,42 @@ function lookAround(state: GameState, ant: Ant): void {
 /** How much an ant likes a step; 0 rules it out. */
 type Liking = (state: GameState, ant: Ant, next: number, cost: number, heading: number) => number;
 
-const aimlessLiking: Liking = (state, ant, _next, _cost, heading) => {
+const aimlessLiking: Liking = (state, ant, next, _cost, heading) => {
+  const liking = isShunned(state, next) ? PHEROMONE.repelledLiking : 1;
   // Out of the nest every way is as good as another, so the scent alone decides.
-  if (ant.from === state.map.nest && ant.cell === state.map.nest) return 1;
+  if (ant.from === state.map.nest && ant.cell === state.map.nest) return liking;
   const turn = Math.abs(heading - ant.heading);
-  return ANT.turnWeights[Math.min(turn, 8 - turn)];
+  return liking * ANT.turnWeights[Math.min(turn, 8 - turn)];
+};
+
+function isShunned(state: GameState, cell: number): boolean {
+  return isCovered(state, cell) || isAlarmed(state, cell);
+}
+
+/**
+ * Follows trail (unless a scout) and Recall, mostly straight on. The way out matters only
+ * along a scent: on clean ground it would drive everyone to the edges of the map.
+ */
+const searchLiking: Liking = (state, ant, next, cost, heading) => {
+  const wandering = aimlessLiking(state, ant, next, cost, heading);
+  if (isShunned(state, next)) return wandering;
+  const scent = (ant.scout ? 0 : state.scents.trail[next]) + luringRecall(state, ant, next);
+  if (scent === 0) return wandering;
+  const { wayHome } = state.influence;
+  const pull = 1 + scent / ANT.trailSense;
+  return pull * pull * (wayHome[next] > wayHome[ant.cell] ? ANT.outward : ANT.inward) * wandering;
 };
 
 /**
- * Follows trail (unless a scout), mostly straight on. The way out matters only along
- * a trail: on clean ground it would drive everyone to the edges of the map.
+ * Recall draws ants in from around it, then leads them ever further from the nest:
+ * never back, so that they spill out at the far end instead of crowding there.
  */
-const searchLiking: Liking = (state, ant, next, cost, heading) => {
-  const { home, trail } = state.scents;
-  const wandering = aimlessLiking(state, ant, next, cost, heading);
-  if (ant.scout || trail[next] === 0) return wandering;
-  const pull = 1 + trail[next] / ANT.trailSense;
-  const direction = home[next] > home[ant.cell] ? ANT.outward : ANT.inward;
-  return pull * pull * direction * wandering;
-};
+function luringRecall(state: GameState, ant: Ant, next: number): number {
+  const { lure, wayHome } = state.influence;
+  if (lure[next] === 0) return 0;
+  const drawn = ant.led === 0 ? lure[next] > lure[ant.cell] : ticksLeft(state, 'recall', next) > 0 && wayHome[next] > ant.led;
+  return drawn ? lure[next] : 0;
+}
 
 function towards(food: number): Liking {
   return (state, ant, next, cost, heading) => {
@@ -123,34 +154,38 @@ function towards(food: number): Liking {
  * ones are preferred, and among those the ones with trail.
  */
 const homewardLiking: Liking = (state, ant, next, cost) => {
-  const { home, trail } = state.scents;
-  const gain = (home[ant.cell] - home[next]) / cost;
+  const { wayHome } = state.influence;
+  const gain = (wayHome[ant.cell] - wayHome[next]) / cost;
   if (gain <= 0) return 0;
-  return gain * gain * gain * gain * (1 + (ANT.returnTrailPull * trail[next]) / TRAIL.max);
+  return gain * gain * gain * gain * (1 + (ANT.returnTrailPull * smelledTrail(state, next)) / TRAIL.max);
 };
 
-const options: { next: number; cost: number; heading: number; liking: number }[] = [];
+const likings = new Float64Array(8);
 
 /** Sets out for one of the cells around, drawn at random in proportion to the liking. */
 function step(state: GameState, ant: Ant, likingOf: Liking): void {
-  const { map } = state;
-  const x = xOf(map, ant.cell);
-  const y = yOf(map, ant.cell);
-  options.length = 0;
+  const { first, to, cost, heading } = stepsOf(state.map);
+  const start = first[ant.cell];
+  const end = first[ant.cell + 1];
   let total = 0;
-  forEachStep(map, ant.cell, (next, cost) => {
-    const heading = HEADINGS[(yOf(map, next) - y + 1) * 3 + xOf(map, next) - x + 1];
-    const liking = likingOf(state, ant, next, cost, heading);
-    if (liking <= 0) return;
+  for (let i = start; i < end; i++) {
+    const liking = Math.max(0, likingOf(state, ant, to[i], cost[i], heading[i]));
+    likings[i - start] = liking;
     total += liking;
-    options.push({ next, cost, heading, liking });
-  });
+  }
   let roll = nextFloat(state.antRng) * total;
-  // Rounding can leave the roll just short of the end: the last option then wins.
-  const chosen = options.find((option) => (roll -= option.liking) < 0) ?? options[options.length - 1];
+  let chosen = -1;
+  for (let i = start; i < end; i++) {
+    if (likings[i - start] === 0) continue;
+    // Rounding can leave the roll just short of the end: the last option then wins.
+    chosen = i;
+    roll -= likings[i - start];
+    if (roll < 0) break;
+  }
   ant.from = ant.cell;
-  ant.cell = chosen.next;
-  ant.cost = chosen.cost;
-  ant.left += chosen.cost;
-  ant.heading = chosen.heading;
+  ant.cell = to[chosen];
+  ant.cost = cost[chosen];
+  ant.left += cost[chosen];
+  ant.heading = heading[chosen];
+  if (ticksLeft(state, 'recall', ant.cell) > 0) ant.led = Math.max(ant.led, state.influence.wayHome[ant.cell]);
 }

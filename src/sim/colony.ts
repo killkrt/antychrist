@@ -1,4 +1,4 @@
-import { sendAnt } from './ants.ts';
+import { isAlarmed, sendAnt } from './ants.ts';
 import type { Ant } from './ants.ts';
 import { TICKS_PER_DAY } from './clock.ts';
 import type { GameState } from './game.ts';
@@ -120,6 +120,8 @@ function starve(state: GameState): void {
 /** Explorers leave by themselves, more of them when stores are low; the others wait to be called. */
 function sendOut(state: GameState): void {
   const { colony } = state;
+  // Nobody walks out into an Alarm.
+  if (isAlarmed(state, state.map.nest)) return;
   const workers = workersOf(state);
   if (colony.resting === 0 || state.ants.length >= workers * COLONY.maxOutShare) return;
   if (colony.recruits >= 1) {

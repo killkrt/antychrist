@@ -7,6 +7,10 @@
   --straw: #e9dcb8;
   --violet: #cfa8ff;
   --amber: #f0b45a;
+  --burning: #ff7a55;
+  --recall: #3fae7a;
+  --repulsion: #4a86d8;
+  --alarm: #ef5a3c;
   --line: #e9dcb82b;
   --gap: 8px;
   --corner: 10px;
@@ -38,6 +42,9 @@ canvas {
   height: 100vh;
   outline: none;
   transition: opacity 700ms ease-out;
+}
+canvas.painting {
+  cursor: crosshair;
 }
 canvas.waiting {
   opacity: 0;
@@ -160,6 +167,131 @@ button {
   border-radius: 4px;
   background: var(--amber);
   transition: width 400ms ease-out;
+}
+
+.dock {
+  position: fixed;
+  inset: auto 16px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--gap);
+  pointer-events: none;
+}
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap);
+}
+.side:last-child {
+  align-items: flex-end;
+}
+.dock .panel {
+  pointer-events: auto;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+}
+.tool {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  min-width: 5.4rem;
+  padding: 0.45rem 0.5rem 0.4rem;
+  border-radius: var(--small-corner);
+  font-size: 0.87rem;
+  transition: background var(--quick), color var(--quick);
+}
+.tool:hover {
+  background: #ffffff1a;
+}
+.tool[aria-pressed='true'] {
+  background: var(--straw);
+  color: var(--moss);
+}
+.recall,
+.repulsion,
+.alarm {
+  --wash-strength: 0.75;
+}
+.recall {
+  --wash: var(--recall);
+}
+.repulsion {
+  --wash: var(--repulsion);
+}
+.alarm {
+  --wash: var(--alarm);
+}
+.sizes {
+  display: flex;
+  gap: 2px;
+  padding-left: 0.8rem;
+  border-left: 1px solid var(--line);
+}
+.caption,
+.legend {
+  padding: 0.7rem 1rem;
+  animation: appear 140ms ease-out;
+}
+.caption strong,
+.legend strong {
+  margin-right: 0.6rem;
+}
+.caption {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  min-height: 3.9rem;
+}
+.legend {
+  display: grid;
+  gap: 0.7rem;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.reading {
+  margin-left: auto;
+  width: 9.5rem;
+}
+.level {
+  margin-top: 0.4rem;
+}
+.gauge.marked {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+}
+.gauge.marked::after {
+  content: '';
+  position: absolute;
+  inset: -4px auto -4px var(--mark);
+  width: 2px;
+  background: var(--bone);
+}
+.row .gauge i {
+  background: var(--ash);
+  transition: width 400ms ease-out, background 400ms ease-out;
+}
+.row[data-level='near'] .gauge i {
+  background: var(--amber);
+}
+.row[data-level='over'] .gauge i {
+  background: var(--burning);
+}
+.row[data-level='near'] .level {
+  color: var(--amber);
+}
+.row[data-level='over'] .level {
+  color: var(--burning);
 }
 
 .menu {
@@ -323,6 +455,19 @@ input {
   text-align: center;
   font: 400 1.5rem 'Young Serif', serif;
   color: var(--straw);
+}
+/* In a narrow window the two halves stay side by side, with fewer words. */
+@media (max-width: 1150px) {
+  .dock {
+    flex-wrap: nowrap;
+  }
+  .caption .note,
+  .row .note:not(.level) {
+    display: none;
+  }
+  .reading {
+    width: 7.5rem;
+  }
 }
 @media (max-width: 900px) {
   .sheet.wide {

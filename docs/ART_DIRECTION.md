@@ -14,7 +14,9 @@ Same map (42), default camera. New work is compared with these.
 |---|---|---|---|
 | ![dawn](art/dawn.jpg) | ![day](art/day.jpg) | ![dusk](art/dusk.jpg) | ![night](art/night.jpg) |
 
-[Main menu](art/main.jpg) · [Icons](art/icons.jpg)
+[Main menu](art/main.jpg) · [Icons](art/icons.jpg) · Scents by [day](art/scents-day.jpg) and [night](art/scents-night.jpg) · [Trail views](art/views.jpg)
+
+The first four and the main menu date from M2: the bars at the bottom and the Essence came with M3.
 
 ## Who may be bright
 
@@ -25,11 +27,26 @@ Woodland is busy, so colour is rationed. This rule comes before realism.
 3. **Ants** are the darkest thing on the ground, with a lit edge: warm by day, moon-blue at night.
 4. **Everything else** stays in earths and greens. Litter is held back in colour; plants are deep green.
 
-M3 and M4 add the player's scents (`#3fae7a` recall, `#4a86d8` repulsion, `#ef5a3c` alarm) and the predators' signals. They sit at levels 1 and 2 and must differ from violet in shape as well as in hue.
+The player's scents and, from M4, the predators' signals sit at levels 1 and 2. They must differ from violet and from each other in shape as well as in hue (next section).
+
+## Scents and trail views
+
+Each has a colour **and** a shape, so that none depends on colour alone.
+
+| On the ground | Colour | Shape |
+|---|---|---|
+| Trail of the ants | Violet | A cloud with soft edges |
+| Recall | `#3fae7a` green | Waves that run away from the nest |
+| Repulsion | `#4a86d8` blue | Hatching with a firm edge, like a fence; it hides the violet under it |
+| Alarm | `#ef5a3c` red-orange | Rings that spread from the centre |
+
+- **Fading is visible**: colour thins out and Recall and Repulsion break up into islands before they go.
+- **The brush** is a ring in the colour of the scent, never hidden by plants. Dashed bone is the eraser, dashed amber means too little Essence.
+- **Views** darken the ground a little and share one scale: bone far from the threshold, amber close to it, burning orange past it. Density is dots, age is hatching (leaning the other way from Repulsion), intensity is a plain wash with a pale line at the threshold.
 
 ## Keeping ants visible
 
-- **The ground clears where ants pass.** Litter, grass and plants shrink away from trails, food and the nest, and grow back when traffic stops. Tall plants keep a wider distance.
+- **The ground clears where ants pass and where the player paints.** Litter, grass and plants shrink away from trails, food and the nest, and grow back when traffic stops. Tall plants keep a wider distance.
 - **Ants behind something show through** as a faint shape.
 - **Trail, food and ants shine by themselves** a little at night.
 - New scenery taller than an ant uses `yieldToAnts` (`src/ui/world/trail.ts`).
@@ -76,6 +93,7 @@ Young Serif has old-style figures in which 0 reads as o: never use it for number
 - **Selected** is a straw background with dark content. **Hover** is a faint light wash. **Keyboard focus** is a straw outline.
 - **Motion:** 140 ms for controls, 220 ms for pages, nothing that bounces. The system setting for reduced motion is respected.
 - Menus lie over the living world, never over a flat background.
+- **Top** of the screen tells how things are, **bottom left** is what the player does, **bottom right** is how the player looks. The middle stays free. Explanations open above their own buttons.
 - Only what works is shown: no disabled buttons for features to come.
 
 ## Icons

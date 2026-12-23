@@ -1,11 +1,14 @@
 import * as THREE from 'three';
-import type { GameState } from '../../sim/game.ts';
 import { workersOf } from '../../sim/colony.ts';
+import type { GameState } from '../../sim/game.ts';
+import type { Measure } from '../../sim/trace.ts';
 import { MAP } from '../../sim/tuning.ts';
 import { createAntsView } from './ants.ts';
 import { loadAssets } from './assets.ts';
 import type { Assets } from './assets.ts';
 import { createCamera } from './camera.ts';
+import { createCursor } from './cursor.ts';
+import type { BrushMark } from './cursor.ts';
 import { createDaylight } from './daylight.ts';
 import type { Daylight } from './daylight.ts';
 import { createFoodView } from './food.ts';
@@ -14,7 +17,10 @@ import { paintGround } from './groundPaint.ts';
 import { createLens } from './lens.ts';
 import { release } from './release.ts';
 import { buildScenery } from './scenery.ts';
+import { createScentsView } from './scents.ts';
 import { createTrailView } from './trail.ts';
+import { createMeasuresView } from './views.ts';
+import type { Peaks } from './views.ts';
 
 export interface PictureQuality {
   /** Most pixels drawn per point of the screen. */
@@ -40,6 +46,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
   const view = createCamera(canvas, MAP.size);
   let world: World | null = null;
   let sharpness = 1;
+  const pointer = new THREE.Raycaster();
   let sampled = 0;
   let samples = 0;
 
@@ -85,6 +92,22 @@ export async function createStage(canvas: HTMLCanvasElement) {
       view.goHome(world.home);
       light.refreshShadows();
     },
+    /** The cell under a point of the page; null outside the map. */
+    cellAt(clientX: number, clientY: number): number | null {
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      pointer.setFromCamera(new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2), view.camera);
+      return world?.cellAlong(pointer.ray) ?? null;
+    },
+    showBrush(mark: BrushMark | null): void {
+      world?.showBrush(mark);
+    },
+    showMeasures(measures: ReadonlySet<Measure>): void {
+      world?.showMeasures(measures);
+    },
+    /** Highest values on the map; kept up to date only for the measures on show. */
+    get peaks(): Peaks | null {
+      return world?.peaks ?? null;
+    },
     beforeLastTick(state: GameState): void {
       world?.remember(state);
     },
@@ -101,6 +124,10 @@ export async function createStage(canvas: HTMLCanvasElement) {
 
 interface World {
   home: THREE.Vector3;
+  peaks: Peaks;
+  cellAlong(ray: THREE.Ray): number | null;
+  showBrush(mark: BrushMark | null): void;
+  showMeasures(measures: ReadonlySet<Measure>): void;
   remember(state: GameState): void;
   update(state: GameState, fraction: number, seconds: number): boolean;
   leave(scene: THREE.Scene): void;
@@ -123,19 +150,45 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
   const scenery = buildScenery(ground, assets, state.seed, trail.texture);
   const food = createFoodView(ground);
   const ants = createAntsView(ground, scenery.footing, light);
+  const scents = createScentsView(state, ground, light.night);
+  const measures = createMeasuresView(state, ground);
+  const cursor = createCursor(ground);
   const group = new THREE.Group();
-  group.add(surface, trail.mesh, scenery.group, food.group, ...ants.meshes);
+  group.add(surface, trail.mesh, measures.mesh, scents.mesh, cursor.mesh, scenery.group, food.group, ...ants.meshes);
   scene.add(group);
   let shownTick = -1;
+  let shownActions = -1;
+  let measuresChanged = false;
+  /** Drawn once while still empty: otherwise the first stroke would wait for the graphics card to get ready. */
+  let warming = true;
   let shadowTick = -1;
   return {
     home: ground.nest,
+    peaks: measures.peaks,
+    cellAlong: (ray) => ground.cellAlong(ray),
+    showBrush: cursor.show,
+    showMeasures(shown) {
+      measures.show(shown);
+      measuresChanged = true;
+    },
     remember: ants.remember,
     update(now, fraction, seconds) {
       let shadowsChanged = false;
-      if (shownTick !== now.tick) {
+      const moved = shownTick !== now.tick;
+      // The player also paints while the world is still.
+      const painted = shownActions !== now.actions.length;
+      if (moved || painted) scents.update(now);
+      if (moved || painted || measuresChanged) measures.read(now);
+      if (moved || painted || trail.settling) {
+        trail.update(now, seconds);
+        if (!moved && !trail.settling) shadowsChanged = true;
+      }
+      shownActions = now.actions.length;
+      measuresChanged = false;
+      scents.move(seconds);
+      measures.move(seconds);
+      if (moved) {
         shownTick = now.tick;
-        trail.update(now);
         scenery.growNest(workersOf(now));
         shadowsChanged = food.update(now);
         // Plants draw back slowly: their shadows can follow at leisure.
@@ -148,6 +201,11 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
       scenery.water.normalMap!.offset.x += drift;
       scenery.water.normalMap!.offset.y += drift * 0.6;
       ants.update(now, fraction, seconds);
+      if (warming) {
+        warming = false;
+        shownActions = -1;
+        scents.mesh.visible = measures.mesh.visible = cursor.mesh.visible = true;
+      }
       return shadowsChanged;
     },
     leave(from) {
@@ -155,6 +213,8 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
       release(group);
       paint.dispose();
       trail.dispose();
+      scents.dispose();
+      measures.dispose();
     },
   };
 }

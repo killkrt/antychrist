@@ -16,6 +16,24 @@ export const STRINGS = {
   stores: 'scorte',
   storesHint: (need: number) => `Per superare l’inverno ne servono ${need}`,
   outOf: (stores: number, need: number) => `${stores} / ${need}`,
+  essence: 'essenza',
+  essenceHint: 'Serve a stendere gli odori. Si ricarica da sola in un giorno.',
+  tools: {
+    title: 'Odori',
+    recall: { name: 'Richiamo', effect: 'Attira le formiche e le porta lontano dal nido', cost: '1 per casella, dura mezza giornata' },
+    repulsion: { name: 'Repulsione', effect: 'Le formiche la aggirano. Copre l’odore della pista', cost: '1 per casella, dura un giorno' },
+    alarm: { name: 'Allarme', effect: 'Chi è nel cerchio lascia il carico e scappa al nido', cost: '20 a ogni uso, dura un attimo' },
+    eraser: { name: 'Gomma', effect: 'Toglie i tuoi odori, non la pista delle formiche', cost: 'Gratis, ma l’essenza spesa non torna' },
+  },
+  toolKey: (name: string, key: string) => `${name} (${key})`,
+  brushSizes: { title: 'Pennello', thin: 'Pennello sottile', medium: 'Pennello medio', wide: 'Pennello largo' },
+  measures: {
+    title: 'Viste',
+    density: { name: 'Densità', reads: 'Formiche allo scoperto: le vede l’uccello' },
+    age: { name: 'Età', reads: 'Giorni di vita della pista: la cerca il ragno' },
+    intensity: { name: 'Intensità', reads: 'Forza dell’odore: la sente la mosca' },
+    levels: { calm: 'lontana dalla soglia', near: 'vicina alla soglia', over: 'oltre la soglia' },
+  },
   openMenu: 'Menu',
   backToNest: 'Torna al nido',
   menu: {
@@ -49,6 +67,10 @@ export const STRINGS = {
   controls: {
     title: 'Comandi',
     list: [
+      ['R, F, G', 'richiamo, repulsione, allarme'],
+      ['X', 'gomma'],
+      ['Z', 'dimensione del pennello'],
+      ['V, B, N', 'densità, età, intensità'],
       ['Trascina, o frecce', 'spostati'],
       ['Tasto destro, o Q ed E', 'gira'],
       ['Rotella, o + e −', 'avvicina e allontana'],

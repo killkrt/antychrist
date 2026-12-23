@@ -61,7 +61,7 @@ describe('painted pheromones', () => {
   it('last as long as CONCEPT §5.2 says and can be erased', () => {
     const state = createGame(1);
     const cells = [state.map.nest];
-    act(state, { type: 'paint', pheromone: 'alarm', cells });
+    act(state, { type: 'alarm', cell: cells[0] });
     act(state, { type: 'paint', pheromone: 'recall', cells });
     for (let i = 0; i < 29; i++) advance(state);
     expect(ticksLeft(state, 'alarm', cells[0])).toBe(1);

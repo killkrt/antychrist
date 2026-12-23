@@ -19,9 +19,10 @@ function throughFile(state: GameState): GameState {
 }
 
 describe('a saved game', () => {
+  const player = busyPlayer(4);
+  const whole = playUntil(createGame(4), TICKS_PER_YEAR, player);
+
   it.each([0, 1, 599, 600, 7321, TICKS_PER_YEAR - 1])('saved at tick %i ends like the uninterrupted one', (tick) => {
-    const player = busyPlayer(4);
-    const whole = playUntil(createGame(4), TICKS_PER_YEAR, player);
     const restored = throughFile(playUntil(createGame(4), tick, player));
     expect(serializeGame(playUntil(restored, TICKS_PER_YEAR, player)) === serializeGame(whole)).toBe(true);
   });

@@ -7,12 +7,15 @@ import { ageFood, growFoodAtDawn, placeFirstFood } from './food.ts';
 import type { FoodSource } from './food.ts';
 import type { GameMap } from './map.ts';
 import { generateMap } from './mapgen.ts';
-import { act, createPlayerScents } from './player.ts';
+import { createInfluence, updateInfluence } from './influence.ts';
+import type { Influence } from './influence.ts';
+import { act, createPlayerScents, refillEssence } from './player.ts';
 import type { PlayerAction, PlayerScents } from './player.ts';
 import { createRng } from './rng.ts';
 import type { Rng } from './rng.ts';
 import { createColonyScents, updateTrail } from './scents.ts';
 import type { ColonyScents } from './scents.ts';
+import { ESSENCE } from './tuning.ts';
 
 const EVENTS_STREAM = 2;
 const ANTS_STREAM = 3;
@@ -37,6 +40,9 @@ export interface GameState {
   nextAntId: number;
   scents: ColonyScents;
   playerScents: PlayerScents;
+  influence: Influence;
+  /** What the player can still spend on scents (§5.1). */
+  essence: number;
   /** Every action of the player so far, in order. */
   actions: PlayerAction[];
 }
@@ -52,6 +58,7 @@ export function createGame(seed: number): GameState {
 
 /** A new colony on a given map, with no food yet. */
 export function settle(seed: number, map: GameMap): GameState {
+  const scents = createColonyScents(map);
   return {
     seed,
     tick: 0,
@@ -63,8 +70,10 @@ export function settle(seed: number, map: GameMap): GameState {
     colony: createColony(),
     ants: [],
     nextAntId: 1,
-    scents: createColonyScents(map),
+    scents,
     playerScents: createPlayerScents(map.terrain.length),
+    influence: createInfluence(scents.home),
+    essence: ESSENCE.max,
     actions: [],
   };
 }
@@ -74,7 +83,9 @@ export function advance(state: GameState): void {
   if (isYearOver(state.tick)) return;
   state.tick++;
   if (isDawnStart(state.tick) && !isYearOver(state.tick)) growFoodAtDawn(state);
+  refillEssence(state);
   ageFood(state);
+  updateInfluence(state);
   welcome(state, moveAnts(state));
   runNest(state);
   updateTrail(state.map, state.scents, state.tick);

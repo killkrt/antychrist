@@ -101,6 +101,10 @@ export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
       controls.enabled = !on;
       held.clear();
     },
+    /** With a brush in hand the left button paints, and the middle one moves the view. */
+    setPainting(on: boolean): void {
+      controls.mouseButtons = { LEFT: on ? null : THREE.MOUSE.PAN, MIDDLE: on ? THREE.MOUSE.PAN : THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    },
     update(seconds: number): void {
       if (idle) turn(IDLE_TURN * seconds);
       if (held.size > 0) followKeys(seconds);

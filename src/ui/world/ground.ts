@@ -7,6 +7,9 @@ import { blurred, readField } from './fields.ts';
 const STEP_HEIGHT = 1.5;
 /** Corners of the surface per cell, on each side. */
 const DETAIL = 3;
+/** No ground is higher or lower than this. */
+const HIGHEST = 6;
+const LOWEST = -4;
 const NEST = { rimRadius: 1.9, rimHeight: 0.9, pitRadius: 1.1, pitSlope: 1.7 };
 /** Heights of the pond banks and bottom, over the water and under the banks. The ground painting follows the same shape. */
 export const POND = { shore: 0.32, below: 0.3, depth: 1.5 };
@@ -30,6 +33,8 @@ export interface Ground {
   heightAt(x: number, z: number): number;
   /** The cell under a point. */
   cellUnder(x: number, z: number): number;
+  /** The cell a ray from the camera falls on; null when it misses the map. */
+  cellAlong(ray: THREE.Ray): number | null;
   /** Share of a terrain around each cell, 0–1. */
   share(terrain: Terrain): Float32Array;
 }
@@ -94,6 +99,25 @@ export function createGround(map: GameMap): Ground {
       const column = THREE.MathUtils.clamp(Math.floor(x + half), 0, size - 1);
       const line = THREE.MathUtils.clamp(Math.floor(z + half), 0, size - 1);
       return line * size + column;
+    },
+    cellAlong({ origin, direction }) {
+      if (direction.y >= 0) return null;
+      const above = (far: number) => origin.y + direction.y * far - heightAt(origin.x + direction.x * far, origin.z + direction.z * far);
+      let near = Math.max(0, (HIGHEST - origin.y) / direction.y);
+      let far = near;
+      const end = (LOWEST - origin.y) / direction.y;
+      while (far < end && above(far) > 0) {
+        near = far;
+        far += 0.5;
+      }
+      for (let i = 0; i < 8; i++) {
+        const middle = (near + far) / 2;
+        if (above(middle) > 0) near = middle;
+        else far = middle;
+      }
+      const x = origin.x + direction.x * far;
+      const z = origin.z + direction.z * far;
+      return Math.abs(x) < half && Math.abs(z) < half ? this.cellUnder(x, z) : null;
     },
     share: (terrain) => blurred(mask(terrain), size, 1),
   };

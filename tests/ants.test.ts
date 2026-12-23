@@ -2,15 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { workersOf } from '../src/sim/colony.ts';
 import type { FoodKind } from '../src/sim/food.ts';
 import { advance, createGame, settle } from '../src/sim/game.ts';
-import type { GameState } from '../src/sim/game.ts';
 import { gap, Terrain } from '../src/sim/map.ts';
 import { layTrail, updateTrail } from '../src/sim/scents.ts';
 import { FOOD, TRAIL } from '../src/sim/tuning.ts';
 import { at, bareMap, putFood } from './bareGround.ts';
-
-function run(state: GameState, ticks: number): void {
-  for (let i = 0; i < ticks; i++) advance(state);
-}
+import { run } from './helpers.ts';
 
 describe('trail scent (CONCEPT §4.5)', () => {
   it('halves every 150 ticks and spreads a little', () => {

@@ -18,6 +18,9 @@ const DRAWINGS = {
   alarm: { body: 'M16 2.500l3.200 6.700 7-2.300-2.300 7 5.600 2.100-5.600 3.100 2.300 7-7-2.300L16 29.500l-3.200-5.700-7 2.300 2.300-7L2.500 16l5.600-2.100-2.300-7 7 2.300Z', dots: circle(16, 16, 2.6) },
   eraser: { body: 'M18.500 5.500l8 8L15 25H9.500L5 20.500a2 2 0 0 1 0-2.800Z', lines: 'M12 11.800l8 8M13 28.500h14' },
   brushSize: { body: circle(20, 12, 8), lines: `${circle(8.5, 23.5, 4)}`, dots: circle(8.5, 23.5, 1.4) },
+  thinBrush: { body: circle(16, 16, 3) },
+  mediumBrush: { body: circle(16, 16, 6.5) },
+  wideBrush: { body: circle(16, 16, 11) },
   // Ways to look at the trail
   density: { lines: 'M4 28h24', dots: [[16, 8], [11.5, 12], [20.5, 12], [16, 14.5], [8, 17.5], [24, 17.5], [12.5, 19], [19.5, 19], [16, 22.500], [9.500, 23], [22.500, 23]].map(([x, y]) => circle(x, y, 1.6)).join('') },
   age: { body: circle(16, 16, 12), lines: 'M16 9v7l5 3.500' },

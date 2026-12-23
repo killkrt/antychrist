@@ -1,7 +1,7 @@
 import { workersOf } from './colony.ts';
 import type { GameState } from './game.ts';
 import { isPassable } from './map.ts';
-import { COLONY, TRAIL } from './tuning.ts';
+import { COLONY, ESSENCE, TRAIL } from './tuning.ts';
 
 /** States that must never happen, whatever the seed or the player; empty when all is well. */
 export function findImpossible(state: GameState): string[] {
@@ -20,8 +20,9 @@ export function findImpossible(state: GameState): string[] {
   if (workersOf(state) > COLONY.maxWorkers) problems.push(`${workersOf(state)} workers`);
   for (const ant of state.ants) {
     // An obstacle or a cell off the map has no way home.
-    if (!(state.scents.home[ant.cell] >= 0)) problems.push(`ant ${ant.id} is on cell ${ant.cell}`);
+    if (!(state.scents.home[ant.cell] >= 0 && state.influence.wayHome[ant.cell] >= 0)) problems.push(`ant ${ant.id} is on cell ${ant.cell}`);
   }
+  if (!(state.essence >= 0 && state.essence <= ESSENCE.max)) problems.push(`essence is ${state.essence}`);
   for (const scent of state.scents.trail) {
     if (scent >= 0 && scent <= TRAIL.max) continue;
     problems.push(`trail scent is ${scent}`);

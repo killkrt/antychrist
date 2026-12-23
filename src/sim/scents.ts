@@ -1,16 +1,23 @@
 import { walkFrom } from './map.ts';
 import type { GameMap } from './map.ts';
-import { TRAIL } from './tuning.ts';
+import { TRACE, TRAIL } from './tuning.ts';
 
 /** The scents of the colony itself (§4.5), one value per cell. */
 export interface ColonyScents {
   /** Walking distance to the nest, in tenths of a step: the home scent, stronger where this is lower. */
   home: Int32Array;
   trail: Float32Array;
+  /** Tick from which a cell has been a trail without a break; -1 where it is not one. */
+  usedSince: Int32Array;
 }
 
 export function createColonyScents(map: GameMap): ColonyScents {
-  return { home: walkFrom(map, map.nest).cost, trail: new Float32Array(map.terrain.length) };
+  const cells = map.terrain.length;
+  return {
+    home: walkFrom(map, map.nest).cost,
+    trail: new Float32Array(cells),
+    usedSince: new Int32Array(cells).fill(-1),
+  };
 }
 
 export function layTrail(scents: ColonyScents, cell: number, amount: number): void {
@@ -21,7 +28,7 @@ export function layTrail(scents: ColonyScents, cell: number, amount: number): vo
 /** Trail evaporates and seeps into the cells around it; obstacles hold none. */
 export function updateTrail(map: GameMap, scents: ColonyScents, tick: number): void {
   if (tick % TRAIL.updateTicks !== 0) return;
-  const { home, trail } = scents;
+  const { home, trail, usedSince } = scents;
   const { size } = map;
   const before = trail.slice();
   for (let cell = 0; cell < before.length; cell++) {
@@ -37,6 +44,8 @@ export function updateTrail(map: GameMap, scents: ColonyScents, tick: number): v
     if (trail[cell] === 0) continue;
     const left = trail[cell] * TRAIL.keptPerUpdate;
     trail[cell] = left < TRAIL.faintest ? 0 : left;
+    if (left < TRACE.abandonedBelow) usedSince[cell] = -1;
+    else if (left >= TRACE.usedFrom && usedSince[cell] < 0) usedSince[cell] = tick;
   }
 
   function seep(from: number, to: number, share: number): void {

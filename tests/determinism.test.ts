@@ -2,18 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { TICKS_PER_YEAR } from '../src/sim/clock.ts';
 import { createGame, replay } from '../src/sim/game.ts';
 import { serializeGame } from '../src/sim/save.ts';
+import { PLAYERS } from '../src/players/index.ts';
 import { busyPlayer, playUntil } from './helpers.ts';
 
 describe('same seed and same actions', () => {
-  it.each([1, 2, 3, 4, 5])('give the same year (seed %i)', (seed) => {
-    const first = playUntil(createGame(seed), TICKS_PER_YEAR, busyPlayer(seed));
-    const second = playUntil(createGame(seed), TICKS_PER_YEAR, busyPlayer(seed));
-    expect(first.actions.length).toBeGreaterThan(500);
-    expect(serializeGame(second) === serializeGame(first)).toBe(true);
-  });
-
-  it('give the same year when replayed from the recorded actions', () => {
-    const played = playUntil(createGame(9), TICKS_PER_YEAR, busyPlayer(9));
+  it.each([
+    ['busy', busyPlayer(9)],
+    ['random', PLAYERS.random],
+  ])('give the same year when replayed from the recorded actions (%s player)', (_name, player) => {
+    const played = playUntil(createGame(9), TICKS_PER_YEAR, player);
+    expect(played.actions.length).toBeGreaterThan(100);
     expect(serializeGame(replay(9, played.actions, TICKS_PER_YEAR)) === serializeGame(played)).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 import { advance } from '../src/sim/game.ts';
 import type { GameState } from '../src/sim/game.ts';
-import { act, PHEROMONES } from '../src/sim/player.ts';
+import { act, PAINTS } from '../src/sim/player.ts';
 import type { PlayerOrder } from '../src/sim/player.ts';
 import { createRng, intBetween, nextFloat, pick } from '../src/sim/rng.ts';
 import type { Rng } from '../src/sim/rng.ts';
@@ -9,11 +9,12 @@ import type { Rng } from '../src/sim/rng.ts';
 export function busyPlayer(seed: number): (state: GameState) => PlayerOrder[] {
   return (state) => {
     const rng = createRng(seed, 1000 + state.tick);
-    if (nextFloat(rng) > 0.05) return [];
+    if (nextFloat(rng) > 0.08) return [];
     const cells = brush(rng, state.map.size);
-    return nextFloat(rng) < 0.2
-      ? [{ type: 'erase', cells }]
-      : [{ type: 'paint', pheromone: pick(rng, PHEROMONES), cells }];
+    const choice = nextFloat(rng);
+    if (choice < 0.2) return [{ type: 'erase', cells }];
+    if (choice < 0.3) return [{ type: 'alarm', cell: cells[0] }];
+    return [{ type: 'paint', pheromone: pick(rng, PAINTS), cells }];
   };
 }
 
@@ -29,4 +30,8 @@ export function playUntil(state: GameState, tick: number, player: (state: GameSt
     advance(state);
   }
   return state;
+}
+
+export function run(state: GameState, ticks: number): void {
+  for (let i = 0; i < ticks; i++) advance(state);
 }
