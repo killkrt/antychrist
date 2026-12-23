@@ -27,8 +27,8 @@ export interface ToolActions {
   toggle(measure: Measure): void;
 }
 
-/** The panels at the bottom: scents to lay on the left, ways to look at the trail on the right (CONCEPT §9). */
-export function createTools(actions: ToolActions) {
+/** The panels at the bottom: scents to lay on the left, ways to look at the trail on the right (CONCEPT §9); `middle` goes between them. */
+export function createTools(actions: ToolActions, middle: HTMLElement) {
   let held: Tool | null = null;
   const big = (name: IconName, label: string, key: string, onClick: () => void) => {
     const made = button(`tool ${name}`, () => {
@@ -95,6 +95,7 @@ export function createTools(actions: ToolActions) {
     'footer',
     'dock',
     element('div', 'side', caption, group(STRINGS.tools.title, ...tools.map(({ made }) => made))),
+    middle,
     element('div', 'side', legend, group(STRINGS.measures.title, ...measures.map(({ made }) => made))),
   );
 
@@ -115,6 +116,11 @@ export function createTools(actions: ToolActions) {
       for (const { measure, made } of measures) made.setAttribute('aria-pressed', String(on.has(measure)));
       for (const { measure, root: row } of rows) row.hidden = !on.has(measure);
       legend.hidden = on.size === 0;
+    },
+    /** Marks the buttons a hint talks about. */
+    point(at: readonly (Tool | Measure)[]): void {
+      for (const { tool, made } of tools) made.classList.toggle('pointed', at.includes(tool));
+      for (const { measure, made } of measures) made.classList.toggle('pointed', at.includes(measure));
     },
     update(peaks: Peaks | null): void {
       if (legend.hidden || !peaks) return;

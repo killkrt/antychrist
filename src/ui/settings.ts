@@ -4,6 +4,7 @@ export interface Settings {
   picture: 'high' | 'light';
   softEdges: OnOff;
   textSize: 'normal' | 'large';
+  hints: OnOff;
   /** What stops the game by itself. */
   stopPredator: OnOff;
   stopRival: OnOff;
@@ -16,6 +17,7 @@ const DEFAULTS: Settings = {
   picture: 'high',
   softEdges: 'on',
   textSize: 'normal',
+  hints: 'on',
   stopPredator: 'on',
   stopRival: 'on',
   stopRain: 'on',
@@ -26,6 +28,7 @@ const ALLOWED: { [Name in keyof Settings]: readonly Settings[Name][] } = {
   picture: ['high', 'light'],
   softEdges: ON_OFF,
   textSize: ['normal', 'large'],
+  hints: ON_OFF,
   stopPredator: ON_OFF,
   stopRival: ON_OFF,
   stopRain: ON_OFF,

@@ -130,6 +130,7 @@ Young Serif has old-style figures in which 0 reads as o: never use it for number
 - **Motion:** 140 ms for controls, 220 ms for pages, nothing that bounces. The system setting for reduced motion is respected.
 - Menus lie over the living world, never over a flat background.
 - **Top** of the screen tells how things are, **bottom left** is what the player does, **bottom right** is how the player looks. Under the top bar, dangers stand on the left, the forecast and the chronicle on the right. The middle stays free, except for the short line that announces a signal. Explanations open above their own buttons.
+- **Hints** ([picture](art/hint.jpg)) stand at the bottom, between what the player does and how the player looks; in a narrow window, just above. One at a time, a title and at most four lines. The buttons they talk about get a straw ring that breathes slowly.
 - Only what works is shown: no disabled buttons for features to come.
 
 ## Icons

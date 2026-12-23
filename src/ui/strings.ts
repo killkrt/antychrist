@@ -94,6 +94,65 @@ export const STRINGS = {
     stopped: 'Il gioco è in pausa. Spazio per riprendere',
     show: 'Mostra (T)',
   },
+  hints: {
+    close: 'Ho capito',
+    next: 'Avanti',
+    closeKey: 'Invio',
+    list: {
+      start: {
+        title: 'Le formiche fanno da sole',
+        text: 'Cercano il cibo senza ordini: per ora puoi solo guardare. Trascina per spostarti, usa la rotella per avvicinarti. Questi suggerimenti si spengono nelle impostazioni.',
+      },
+      trail: {
+        title: 'È nata una pista',
+        text: 'Chi torna carica lascia un odore viola, e le altre lo seguono fino al cibo. Se non ci passa più nessuno, svanisce.',
+      },
+      scents: {
+        title: 'Ora tocca a te',
+        text: 'Puoi stendere odori sul terreno, anche in pausa. Il Richiamo (R) attira le formiche, la Repulsione (F) le fa girare al largo. Consumano essenza, che si ricarica in un giorno.',
+      },
+      views: {
+        title: 'Da oggi l’uccello vi cerca',
+        text: 'Vede le formiche ammassate allo scoperto. Accendi Densità (V): dove il terreno diventa arancione siete troppe. Dividi la pista, o portala sotto le foglie.',
+      },
+      bird: {
+        title: 'Un uccello sta per scendere',
+        text: 'Premi T per vedere dove. Prendi l’Allarme (G) e clicca lì: chi è nel cerchio lascia il carico e scappa al nido. Dall’ombra al tuffo passano tre secondi di gioco.',
+      },
+      spider: {
+        title: 'Un ragno tesse sulla pista',
+        text: 'Cerca le piste vecchie, vicino a erba o radici: le vedi con Età (B). Copri con la Repulsione (F) la tela e la pista intorno, e le formiche passeranno altrove.',
+      },
+      fly: {
+        title: 'Una mosca sta per scendere',
+        text: 'La attira l’odore troppo forte in un punto: lo vedi con Intensità (N). Copri quel punto con la Repulsione (F), e la mosca rinuncia.',
+      },
+      rival: {
+        title: 'I rivali cercano il nido',
+        text: 'Se l’esploratrice trova il nido e torna a casa, il giorno dopo arriva una razzia. Spezza la pista vicino al nido con una chiazza di Repulsione (F).',
+      },
+      rain: {
+        title: 'La pioggia cancella le piste',
+        text: 'Le formiche rientrano e l’acqua lava gli odori allo scoperto, anche i tuoi. Quando smette, aiutale a ritrovare il cibo con il Richiamo (R).',
+      },
+      hunger: {
+        title: 'La colonia ha fame',
+        text: 'Resta meno di un giorno di cibo: la covata si ferma e le operaie cominciano a morire. Porta le formiche verso il cibo con il Richiamo (R).',
+      },
+      heat: {
+        title: 'Il sole è pericoloso',
+        text: 'D’estate, a metà giornata, la pista al sole svanisce in fretta e chi ci resta troppo muore. Porta le formiche all’ombra con il Richiamo (R).',
+      },
+      loss: {
+        title: 'Ogni perdita ha un perché',
+        text: 'Clicca la voce nella Cronaca, a destra: vedi dov’è successo, che cosa ha attirato il predatore e come evitarlo la prossima volta.',
+      },
+      winter: {
+        title: 'L’inverno si avvicina',
+        text: 'Per arrivare a primavera ogni operaia avrà bisogno di scorte. La Previsione, a destra, dice quante se ne salvano con quelle di adesso, e quante ne servono.',
+      },
+    },
+  },
   chronicle: {
     title: 'Cronaca',
     more: 'Tutta la cronaca',
@@ -172,6 +231,11 @@ export const STRINGS = {
     stopRival: 'Un’esploratrice rivale segue la pista',
     stopRain: 'Domani pioverà',
     stopHunger: 'Le scorte stanno finendo',
+    hints: 'Suggerimenti',
+    hintsHint: 'Ognuno si vede una volta sola.',
+    hintsAgain: 'Suggerimenti già letti',
+    startOver: 'Mostrali di nuovo',
+    startedOver: 'Fatto',
     onOff: { on: 'Sì', off: 'No' },
   },
   controls: {
@@ -186,6 +250,7 @@ export const STRINGS = {
       ['Rotella, o + e −', 'avvicina e allontana'],
       ['C', 'torna al nido'],
       ['T', 'vai all’ultimo segnale'],
+      ['Invio', 'chiudi il suggerimento'],
       ['Spazio', 'pausa'],
       ['1, 2, 3', 'velocità'],
       ['Esc', 'menu'],

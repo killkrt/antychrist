@@ -13,6 +13,8 @@ export interface MenuActions {
   saved(): GameState | null;
   settings(): Settings;
   changeSettings(settings: Settings): void;
+  /** The hints already read will be given again. */
+  startHintsOver(): void;
   start(seed: number): void;
   continueSaved(): void;
   labelOf(slot: Slot): SaveLabel | null;
@@ -162,6 +164,13 @@ export function createMenu(actions: MenuActions) {
       group.setAttribute('aria-label', label);
       return element('div', 'setting', element('div', '', label, ...(hint ? [element('p', 'note', hint)] : [])), group);
     };
+    const hints = row('hints', texts.hints, texts.onOff, texts.hintsHint);
+    const again = button('option', () => {
+      actions.startHintsOver();
+      // Whoever asks for them wants to see them: the first choice is «on».
+      hints.querySelector<HTMLElement>('.option')!.click();
+      again.textContent = texts.startedOver;
+    }, texts.startOver);
     return element(
       'div',
       'panel sheet',
@@ -169,6 +178,8 @@ export function createMenu(actions: MenuActions) {
       row('picture', texts.picture, texts.pictureChoices, texts.pictureHint),
       row('softEdges', texts.softEdges, texts.onOff, texts.softEdgesHint),
       row('textSize', texts.textSize, texts.textSizeChoices),
+      hints,
+      element('div', 'setting', element('div', '', texts.hintsAgain), element('div', 'options', again)),
       element(
         'section',
         'stops',

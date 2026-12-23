@@ -13,6 +13,8 @@ import type { BrushSize, Tool } from './ui/brush.ts';
 import { createChronicle, predatorOf } from './ui/chronicle.ts';
 import { element } from './ui/dom.ts';
 import { createForecast } from './ui/forecast.ts';
+import { createHintCard } from './ui/hintCard.ts';
+import { createHints, hintOf } from './ui/hints.ts';
 import { createHud } from './ui/hud.ts';
 import { createMenu } from './ui/menu.ts';
 import { createWatch } from './ui/news.ts';
@@ -77,7 +79,9 @@ function play(stage: Stage): void {
 
   const hud = createHud({ setSpeed, openMenu: pause, goHome: () => stage.camera.recentre() });
   const brush = createBrush(canvas, stage, () => state, hud.lackEssence);
-  const tools = createTools({ take, resize, toggle });
+  const hints = createHints();
+  const hintCard = createHintCard(hints.close);
+  const tools = createTools({ take, resize, toggle }, hintCard.root);
   const measures = new Set<Measure>();
   const label = createPointerLabel(canvas, stage);
   const goTo = (cell: number) => stage.goTo(cell);
@@ -109,6 +113,7 @@ function play(stage: Stage): void {
       storeSettings(settings);
       applySettings(settings);
     },
+    startHintsOver: hints.startOver,
     start: (seed) => enter(createGame(seed)),
     continueSaved() {
       const saved = loadGame();
@@ -146,6 +151,7 @@ function play(stage: Stage): void {
     tools.showMeasures(measures);
     alert.clear();
     watch.restart(state);
+    hints.restart(state);
     threats.shut();
     season.hidden = true;
   }
@@ -215,7 +221,12 @@ function play(stage: Stage): void {
     }
     return stops || slows;
   }
-  function applySettings({ picture, softEdges, textSize }: Settings): void {
+  function showHint(): void {
+    const name = hints.current;
+    if (hintCard.show(name, hints.waiting)) tools.point((name && hintOf(name).points) ?? []);
+  }
+  function applySettings({ picture, softEdges, textSize, hints: wanted }: Settings): void {
+    if (wanted === 'off') hints.silence();
     stage.setQuality({ sharpness: picture === 'high' ? 1.75 : 1.25, softEdges: softEdges === 'on' });
     document.documentElement.dataset.text = textSize;
   }
@@ -267,6 +278,8 @@ function play(stage: Stage): void {
       take(brush.tool === tool ? null : tool);
     } else if (event.code in MEASURE_BY_KEY) {
       toggle(MEASURE_BY_KEY[event.code]);
+    } else if (event.key === 'Enter' && document.activeElement === document.body) {
+      hints.close();
     } else if (event.code === 'KeyT') {
       alert.show();
     } else if (event.code === 'KeyZ') {
@@ -287,12 +300,15 @@ function play(stage: Stage): void {
       if (ticks === 1) stage.beforeLastTick(state);
       advance(state);
       if (playing && state.tick % TICKS_PER_DAY === 0) storeGame(state);
-      if (playing && react()) break;
+      if (!playing) continue;
+      hints.look(state, settings.hints === 'on');
+      if (react()) break;
     }
     checkEnding(elapsed / 1000);
     brush.update();
     hud.update(state);
     tools.update(stage.peaks);
+    showHint();
     if (playing) {
       threats.update(state);
       chronicle.update(state);
