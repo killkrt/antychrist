@@ -13,6 +13,7 @@ import { createHud } from './ui/hud.ts';
 import { createMenu } from './ui/menu.ts';
 import { Pacer } from './ui/pacer.ts';
 import type { Speed } from './ui/pacer.ts';
+import { createPointerLabel } from './ui/pointerLabel.ts';
 import './ui/page.css';
 import { loadGame, storeGame } from './ui/savedGame.ts';
 import { loadSettings, storeSettings } from './ui/settings.ts';
@@ -55,6 +56,7 @@ function play(stage: Stage): void {
   const brush = createBrush(canvas, stage, () => state, hud.lackEssence);
   const tools = createTools({ take, resize, toggle });
   const measures = new Set<Measure>();
+  const label = createPointerLabel(canvas, stage);
   const menu = createMenu({
     saved: loadGame,
     settings: () => settings,
@@ -74,7 +76,7 @@ function play(stage: Stage): void {
       showMain();
     },
   });
-  document.body.append(hud.root, tools.root, menu.root);
+  document.body.append(hud.root, tools.root, label.root, menu.root);
   take(null);
   applySettings(settings);
 
@@ -204,6 +206,8 @@ function play(stage: Stage): void {
     hud.update(state);
     tools.update(stage.peaks);
     stage.draw(state, pacer.fraction, elapsed / 1000);
+    // After the picture, which is when the views have read the world.
+    label.update(state, measures, brush.tool !== null);
     canvas.classList.remove('waiting');
     requestAnimationFrame(frame);
   });

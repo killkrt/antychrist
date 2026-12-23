@@ -32,6 +32,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
   const home = new THREE.Vector3();
   let idle = false;
+  let dragging = false;
   const camera = new THREE.PerspectiveCamera(35, 1, 1, 600);
   const controls = new MapControls(camera, canvas);
   controls.enableDamping = true;
@@ -39,6 +40,9 @@ export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
   controls.zoomToCursor = true;
   [controls.minDistance, controls.maxDistance] = LIMITS.distance;
   [controls.minPolarAngle, controls.maxPolarAngle] = LIMITS.tilt.map(THREE.MathUtils.degToRad);
+
+  controls.addEventListener('start', () => (dragging = true));
+  controls.addEventListener('end', () => (dragging = false));
 
   const held = new Set<string>();
   addEventListener('keydown', (event) => {
@@ -90,6 +94,13 @@ export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
   return {
     camera,
     recentre,
+    /** The hand is moving the view, not pointing at something. */
+    get dragging(): boolean {
+      return dragging;
+    },
+    /** Width of a cell on the page, in the middle of the view. */
+    pixelsPerCell: () =>
+      canvas.clientHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.distanceTo(controls.target)),
     /** Another map, another nest. */
     goHome(nest: THREE.Vector3): void {
       home.copy(nest);

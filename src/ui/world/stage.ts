@@ -20,7 +20,7 @@ import { buildScenery } from './scenery.ts';
 import { createScentsView } from './scents.ts';
 import { createTrailView } from './trail.ts';
 import { createMeasuresView } from './views.ts';
-import type { Peaks } from './views.ts';
+import type { Peaks, Values } from './views.ts';
 
 export interface PictureQuality {
   /** Most pixels drawn per point of the screen. */
@@ -108,6 +108,10 @@ export async function createStage(canvas: HTMLCanvasElement) {
     get peaks(): Peaks | null {
       return world?.peaks ?? null;
     },
+    /** What the predators read in a cell right now; null where nothing can walk. Only for the measures on show. */
+    valuesAt(state: GameState, cell: number): Values | null {
+      return world?.valuesAt(state, cell) ?? null;
+    },
     beforeLastTick(state: GameState): void {
       world?.remember(state);
     },
@@ -128,6 +132,7 @@ interface World {
   cellAlong(ray: THREE.Ray): number | null;
   showBrush(mark: BrushMark | null): void;
   showMeasures(measures: ReadonlySet<Measure>): void;
+  valuesAt(state: GameState, cell: number): Values | null;
   remember(state: GameState): void;
   update(state: GameState, fraction: number, seconds: number): boolean;
   leave(scene: THREE.Scene): void;
@@ -171,6 +176,7 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
       measures.show(shown);
       measuresChanged = true;
     },
+    valuesAt: measures.valuesAt,
     remember: ants.remember,
     update(now, fraction, seconds) {
       let shadowsChanged = false;

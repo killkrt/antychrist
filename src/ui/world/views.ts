@@ -14,6 +14,19 @@ const EASE = 3;
 
 /** The highest value on the map, as a share of the threshold. */
 export type Peaks = Record<Measure, number>;
+/** The values of one cell, in their own units; null where a measure does not count. */
+export type Values = Record<Measure, number | null>;
+
+/**
+ * The colours of all three views, from far below the threshold to past it. Each turns into the next between two
+ * shares of the threshold. `light` is what the shader draws, `seen` how it looks on the page by day: for the legend.
+ */
+export const SCALE = {
+  far: { light: [0.56, 0.54, 0.4], seen: '#c8c8b4' },
+  near: { light: [1.35, 0.7, 0.08], seen: '#f0d278', from: 0.4, to: 0.9 },
+  past: { light: [1.9, 0.24, 0.08], seen: '#ffaa6e', from: 0.97, to: 1.05 },
+} as const;
+const vec3 = (light: readonly number[]) => `vec3(${light.join(', ')})`;
 
 /**
  * The three ways to look at the trail (CONCEPT §5.3). All share one colour scale, set against the threshold of
@@ -26,6 +39,8 @@ export function createMeasuresView(state: GameState, ground: Ground) {
   const wanted = Object.fromEntries(MEASURES.map((measure) => [measure, new Float32Array(cells)])) as Record<Measure, Float32Array>;
   const shown = Object.fromEntries(MEASURES.map((measure) => [measure, new Float32Array(cells)])) as Record<Measure, Float32Array>;
   const peaks: Peaks = { density: 0, age: 0, intensity: 0 };
+  /** Ants in the open for each zone, as last read. */
+  let zones = densityByZone(state);
   const pixels = new Uint8Array(cells * 4);
   const texture = new THREE.DataTexture(pixels, size, size);
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
@@ -48,8 +63,8 @@ export function createMeasuresView(state: GameState, ground: Ground) {
         vec4 over(vec4 below, vec3 c, float a) { return vec4(mix(below.rgb, c, a / max(a + below.a * (1. - a), 1e-3)), a + below.a * (1. - a)); }
         /** Pale while far from the threshold, amber close to it, burning past it. */
         vec3 scale(float share) {
-          vec3 c = mix(vec3(.56, .54, .4), vec3(1.35, .7, .08), smoothstep(.4, .9, share));
-          return mix(c, vec3(1.9, .24, .08), smoothstep(.97, 1.05, share));
+          vec3 c = mix(${vec3(SCALE.far.light)}, ${vec3(SCALE.near.light)}, smoothstep(${SCALE.near.from}, ${SCALE.near.to}, share));
+          return mix(c, ${vec3(SCALE.past.light)}, smoothstep(${SCALE.past.from}, ${SCALE.past.to}, share));
         }
         void main() {
           vec2 p = vUv * size;
@@ -83,7 +98,7 @@ export function createMeasuresView(state: GameState, ground: Ground) {
     read(now: GameState): void {
       if (target.lengthSq() === 0) return;
       const { thresholds } = TRACE;
-      const zones = densityByZone(now);
+      zones = densityByZone(now);
       peaks.density = Math.max(...zones) / thresholds.density;
       peaks.age = peaks.intensity = 0;
       for (let cell = 0; cell < cells; cell++) {
@@ -95,6 +110,15 @@ export function createMeasuresView(state: GameState, ground: Ground) {
         peaks.age = Math.max(peaks.age, wanted.age[cell]);
         peaks.intensity = Math.max(peaks.intensity, wanted.intensity[cell]);
       }
+    },
+    /** The true values, not the ones that ease in on the ground. The zones are those of the last `read`. */
+    valuesAt(now: GameState, cell: number): Values | null {
+      if (!isPassable(map, cell)) return null;
+      return {
+        density: isOpen(map, cell) ? zones[zoneOf(map, cell)] : null,
+        age: ageAt(now, cell),
+        intensity: intensityAt(now, cell),
+      };
     },
     move(seconds: number): void {
       on.value.lerp(target, Math.min(1, seconds * 9));

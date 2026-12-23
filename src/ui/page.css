@@ -258,12 +258,38 @@ button {
   align-items: center;
   gap: 0.8rem;
 }
+.peak {
+  text-align: right;
+  margin-bottom: -0.3rem;
+}
 .reading {
+  flex: none;
   margin-left: auto;
   width: 9.5rem;
 }
+.strip {
+  height: 5px;
+  margin-top: 3px;
+  border-radius: 3px;
+  background: var(--strip);
+}
+.ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.2rem;
+}
+[data-level] {
+  --level: var(--ash);
+}
+[data-level='near'] {
+  --level: var(--amber);
+}
+[data-level='over'] {
+  --level: var(--burning);
+}
 .level {
-  margin-top: 0.4rem;
+  display: inline;
+  color: var(--level);
 }
 .gauge.marked {
   position: relative;
@@ -273,25 +299,31 @@ button {
 .gauge.marked::after {
   content: '';
   position: absolute;
-  inset: -4px auto -4px var(--mark);
+  /* Down across the colours too. */
+  inset: -3px auto -11px var(--mark);
   width: 2px;
   background: var(--bone);
 }
 .row .gauge i {
-  background: var(--ash);
+  background: var(--level);
   transition: width 400ms ease-out, background 400ms ease-out;
 }
-.row[data-level='near'] .gauge i {
-  background: var(--amber);
+.pointer-label {
+  position: fixed;
+  inset: 0 auto auto 0;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.45rem 0.7rem 0.45rem 0.55rem;
+  font-size: 0.87rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
 }
-.row[data-level='over'] .gauge i {
-  background: var(--burning);
-}
-.row[data-level='near'] .level {
-  color: var(--amber);
-}
-.row[data-level='over'] .level {
-  color: var(--burning);
+.pointer-label div {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--level);
 }
 
 .menu {
@@ -462,11 +494,15 @@ input {
     flex-wrap: nowrap;
   }
   .caption .note,
-  .row .note:not(.level) {
+  .reads {
     display: none;
   }
   .reading {
     width: 7.5rem;
+  }
+  .level {
+    display: block;
+    white-space: nowrap;
   }
 }
 @media (max-width: 900px) {

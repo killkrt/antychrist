@@ -43,6 +43,8 @@ Each has a colour **and** a shape, so that none depends on colour alone.
 - **Fading is visible**: colour thins out and Recall and Repulsion break up into islands before they go.
 - **The brush** is a ring in the colour of the scent, never hidden by plants. Dashed bone is the eraser, dashed amber means too little Essence.
 - **Views** darken the ground a little and share one scale: bone far from the threshold, amber close to it, burning orange past it. Density is dots, age is hatching (leaning the other way from Repulsion), intensity is a plain wash with a pale line at the threshold.
+- **The legend** shows those colours in a strip under each gauge; the turn to orange falls on the threshold mark. Shader and strip both take them from `SCALE` in `src/ui/world/views.ts`.
+- **The label under the pointer** gives the values of that spot, in a small panel below and to the right of the pointer, never over the cell being painted. Its lines are ash, amber or burning by the same rule as the legend.
 
 ## Keeping ants visible
 

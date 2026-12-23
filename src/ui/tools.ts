@@ -4,7 +4,9 @@ import { BRUSH_SIZES, TOOLS } from './brush.ts';
 import type { BrushSize, Tool } from './brush.ts';
 import { button, element, picture, setText } from './dom.ts';
 import type { IconName } from './icons.ts';
+import { levelOf } from './levels.ts';
 import { STRINGS } from './strings.ts';
+import { SCALE } from './world/views.ts';
 import type { Peaks } from './world/views.ts';
 
 /** Keys by place on the keyboard; the letters shown are the same on Italian keyboards. */
@@ -13,6 +15,11 @@ export const MEASURE_KEYS: Record<Measure, string> = { density: 'V', age: 'B', i
 const SIZE_ICONS: Record<BrushSize, IconName> = { thin: 'thinBrush', medium: 'mediumBrush', wide: 'wideBrush' };
 /** Where the threshold stands on the gauges of the legend. */
 const MARK = 2 / 3;
+/** Place on a gauge of a share of the threshold. */
+const at = (share: number) => `${share * MARK * 100}%`;
+const { far, near, past } = SCALE;
+/** The colours seen on the ground, laid out so that the turn to red falls on that mark. */
+const STRIP = `linear-gradient(90deg, ${far.seen} ${at(near.from)}, ${near.seen} ${at(near.to)}, ${near.seen} ${at(past.from)}, ${past.seen} ${at(past.to)})`;
 
 export interface ToolActions {
   take(tool: Tool | null): void;
@@ -60,19 +67,23 @@ export function createTools(actions: ToolActions) {
   const rows = MEASURES.map((measure) => {
     const filled = element('i');
     const level = element('span', 'note level');
-    const root = element(
+    const { name, reads, low, high } = STRINGS.measures[measure];
+    const reading = element(
       'div',
-      'row',
-      picture(measure, 24),
-      element('div', '', element('strong', '', STRINGS.measures[measure].name), element('span', 'note', STRINGS.measures[measure].reads)),
-      element('div', 'reading', element('div', 'gauge marked', filled), level),
+      'reading',
+      element('div', 'gauge marked', filled),
+      element('div', 'strip'),
+      element('div', 'note ends', element('span', '', low), element('span', '', high)),
     );
+    reading.title = STRINGS.measures.peakHint;
+    const root = element('div', 'row', picture(measure, 24), element('div', '', element('strong', '', name), level, element('span', 'note reads', reads)), reading);
     root.hidden = true;
     return { measure, root, filled, level };
   });
-  const legend = element('section', 'panel legend', ...rows.map(({ root }) => root));
+  const legend = element('section', 'panel legend', element('span', 'note peak', STRINGS.measures.peak), ...rows.map(({ root }) => root));
   legend.hidden = true;
-  legend.style.setProperty('--mark', `${MARK * 100}%`);
+  legend.style.setProperty('--mark', at(1));
+  legend.style.setProperty('--strip', STRIP);
 
   const group = (label: string, ...inside: HTMLElement[]) => {
     const made = element('section', 'panel tools', ...inside);
@@ -109,7 +120,7 @@ export function createTools(actions: ToolActions) {
       if (legend.hidden || !peaks) return;
       for (const { measure, root: row, filled, level } of rows) {
         if (row.hidden) continue;
-        const state = peaks[measure] >= 1 ? 'over' : peaks[measure] >= 0.7 ? 'near' : 'calm';
+        const state = levelOf(peaks[measure]);
         row.dataset.level = state;
         filled.style.width = `${Math.min(1, peaks[measure] * MARK) * 100}%`;
         setText(level, STRINGS.measures.levels[state]);
