@@ -88,7 +88,10 @@ export const STRINGS = {
     rival: 'Un’esploratrice rivale segue la vostra pista',
     raid: 'La colonia rivale vi sta razziando',
     rain: 'Comincia a piovere',
+    rainComing: 'Domani pioverà',
+    hunger: 'Le scorte stanno finendo',
     slowed: 'Il tempo è tornato a velocità normale',
+    stopped: 'Il gioco è in pausa. Spazio per riprendere',
     show: 'Mostra (T)',
   },
   chronicle: {
@@ -163,6 +166,12 @@ export const STRINGS = {
     softEdgesHint: 'Come in una foto ravvicinata.',
     textSize: 'Dimensione dei testi',
     textSizeChoices: { normal: 'Normale', large: 'Grande' },
+    stops: 'Pausa automatica',
+    stopsHint: 'Il gioco si ferma da solo quando:',
+    stopPredator: 'Arriva un predatore',
+    stopRival: 'Un’esploratrice rivale segue la pista',
+    stopRain: 'Domani pioverà',
+    stopHunger: 'Le scorte stanno finendo',
     onOff: { on: 'Sì', off: 'No' },
   },
   controls: {

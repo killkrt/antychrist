@@ -15,6 +15,8 @@ import { element } from './ui/dom.ts';
 import { createForecast } from './ui/forecast.ts';
 import { createHud } from './ui/hud.ts';
 import { createMenu } from './ui/menu.ts';
+import { createWatch } from './ui/news.ts';
+import type { Stop } from './ui/news.ts';
 import { Pacer } from './ui/pacer.ts';
 import type { Speed } from './ui/pacer.ts';
 import { onClickCell } from './ui/clicks.ts';
@@ -40,6 +42,11 @@ const SHOWCASE = { seed: 42, tick: 10 * TICKS_PER_DAY + 40 };
 /** Seconds of winter before the end screen. */
 const SNOWFALL = 5;
 
+/** Which setting switches each automatic pause. */
+const STOP_SETTINGS = { predator: 'stopPredator', rival: 'stopRival', rain: 'stopRain', hunger: 'stopHunger' } as const satisfies Record<Stop, keyof Settings>;
+/** Right after an automatic pause the space bar was meant to pause, not to go on: milliseconds. */
+const SPACE_DEAF = 500;
+
 /** A click this close to a predator, in cells, is a question about it. */
 const CLICK_REACH = 3.5;
 
@@ -63,6 +70,8 @@ function play(stage: Stage): void {
   /** The game was already still when the menu opened, and stays so when it closes. */
   let stillBeforeMenu = false;
   let ended = false;
+  /** When the game last stopped by itself. */
+  let stoppedAt = -Infinity;
   /** Seconds of snow left before the end screen. */
   let snowing = 0;
 
@@ -74,6 +83,7 @@ function play(stage: Stage): void {
   const goTo = (cell: number) => stage.goTo(cell);
   const threats = createThreats(goTo);
   const alert = createAlert(goTo);
+  const watch = createWatch();
   const chronicle = createChronicle((entry) => {
     goTo(entry.cell);
     const kind = predatorOf(entry);
@@ -135,6 +145,7 @@ function play(stage: Stage): void {
     measures.clear();
     tools.showMeasures(measures);
     alert.clear();
+    watch.restart(state);
     threats.shut();
     season.hidden = true;
   }
@@ -188,6 +199,22 @@ function play(stage: Stage): void {
     pacer.speed = speed;
     hud.showSpeed(speed);
   }
+  /** Tells what has just begun, and slows or stops the game for it. True when no more ticks should follow in this picture. */
+  function react(): boolean {
+    const news = watch.look(state);
+    if (news.length === 0) return false;
+    const stops = news.some(({ stop }) => stop !== null && settings[STOP_SETTINGS[stop]] === 'on');
+    // A signal is only worth giving if there is time to answer it.
+    const slows = news.some(({ urgent }) => urgent) && (pacer.speed === 'fast' || pacer.speed === 'fastest');
+    alert.tell(news[0], stops ? 'stopped' : slows ? 'slowed' : null);
+    // Also before stopping: that is the speed at which the game will go on.
+    if (slows) setSpeed('normal');
+    if (stops) {
+      setSpeed('paused');
+      stoppedAt = performance.now();
+    }
+    return stops || slows;
+  }
   function applySettings({ picture, softEdges, textSize }: Settings): void {
     stage.setQuality({ sharpness: picture === 'high' ? 1.75 : 1.25, softEdges: softEdges === 'on' });
     document.documentElement.dataset.text = textSize;
@@ -231,6 +258,7 @@ function play(stage: Stage): void {
       return;
     } else if (event.code === 'Space') {
       event.preventDefault();
+      if (performance.now() - stoppedAt < SPACE_DEAF) return;
       setSpeed(pacer.speed === 'paused' ? speedBeforePause : 'paused');
     } else if (event.code in SPEED_KEYS) {
       setSpeed(SPEED_KEYS[event.code]);
@@ -259,14 +287,7 @@ function play(stage: Stage): void {
       if (ticks === 1) stage.beforeLastTick(state);
       advance(state);
       if (playing && state.tick % TICKS_PER_DAY === 0) storeGame(state);
-      if (!playing) continue;
-      // A signal is only worth giving if there is time to answer it: no more ticks in this picture.
-      const hurried = pacer.speed === 'fast' || pacer.speed === 'fastest';
-      if (!alert.notice(state, hurried)) continue;
-      if (hurried) {
-        setSpeed('normal');
-        break;
-      }
+      if (playing && react()) break;
     }
     checkEnding(elapsed / 1000);
     brush.update();

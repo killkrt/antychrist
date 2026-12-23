@@ -169,6 +169,16 @@ export function createMenu(actions: MenuActions) {
       row('picture', texts.picture, texts.pictureChoices, texts.pictureHint),
       row('softEdges', texts.softEdges, texts.onOff, texts.softEdgesHint),
       row('textSize', texts.textSize, texts.textSizeChoices),
+      element(
+        'section',
+        'stops',
+        element('h3', '', texts.stops),
+        element('p', 'note', texts.stopsHint),
+        row('stopPredator', texts.stopPredator, texts.onOff),
+        row('stopRival', texts.stopRival, texts.onOff),
+        row('stopRain', texts.stopRain, texts.onOff),
+        row('stopHunger', texts.stopHunger, texts.onOff),
+      ),
       first(backButton()),
     );
   };

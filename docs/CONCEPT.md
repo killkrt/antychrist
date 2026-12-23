@@ -38,7 +38,7 @@ Ogni scelta di sviluppo va verificata contro questi cinque punti. Se una feature
 - Fasi della giornata: alba (60 tick), giorno (300), crepuscolo (60), notte (180). In estate il giorno si allunga (360) e in autunno si accorcia (230), a spese della notte.
 - 1 stagione = 12 giornate. 1 partita = 3 stagioni = 36 giornate, più la risoluzione dell'inverno.
 - Velocità: pausa, 1× (10 tick al secondo, una giornata al minuto), 3×, 10×.
-- Pausa automatica (disattivabile) su: un predatore che si insedia, un esploratore rivale che aggancia una pista, pioggia in arrivo, scorte sotto la soglia di fame.
+- Pausa automatica (disattivabile) su: il segnale di un predatore (uccello, ragno o mosca), un esploratore rivale che aggancia una pista, pioggia in arrivo, scorte sotto la soglia di fame.
 
 ### 4.2 Mappa
 

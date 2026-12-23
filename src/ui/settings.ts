@@ -1,15 +1,35 @@
+type OnOff = 'on' | 'off';
+
 export interface Settings {
   picture: 'high' | 'light';
-  softEdges: 'on' | 'off';
+  softEdges: OnOff;
   textSize: 'normal' | 'large';
+  /** What stops the game by itself. */
+  stopPredator: OnOff;
+  stopRival: OnOff;
+  stopRain: OnOff;
+  stopHunger: OnOff;
 }
 
 const KEY = 'antychrist.settings';
-const DEFAULTS: Settings = { picture: 'high', softEdges: 'on', textSize: 'normal' };
+const DEFAULTS: Settings = {
+  picture: 'high',
+  softEdges: 'on',
+  textSize: 'normal',
+  stopPredator: 'on',
+  stopRival: 'on',
+  stopRain: 'on',
+  stopHunger: 'on',
+};
+const ON_OFF = ['on', 'off'] as const;
 const ALLOWED: { [Name in keyof Settings]: readonly Settings[Name][] } = {
   picture: ['high', 'light'],
-  softEdges: ['on', 'off'],
+  softEdges: ON_OFF,
   textSize: ['normal', 'large'],
+  stopPredator: ON_OFF,
+  stopRival: ON_OFF,
+  stopRain: ON_OFF,
+  stopHunger: ON_OFF,
 };
 
 /** Anything missing or unknown falls back to the default. */
