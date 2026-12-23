@@ -1,0 +1,93 @@
+# Antychrist — Art direction
+
+The look of the game, chosen by the owner on 2026-12-23: **Sottobosco vero**, woodland that seems photographed from up close. Everything shipped from M2 on follows this page. The rejected looks are in [looks/](looks/).
+
+## In one sentence
+
+A square of real forest floor, cut out and set on a dark ground, photographed with a macro lens by someone who wants you to see the ants.
+
+## Reference pictures
+
+Same map (42), default camera. New work is compared with these.
+
+| Dawn | Day | Dusk | Night |
+|---|---|---|---|
+| ![dawn](art/dawn.jpg) | ![day](art/day.jpg) | ![dusk](art/dusk.jpg) | ![night](art/night.jpg) |
+
+[Main menu](art/main.jpg) · [Icons](art/icons.jpg)
+
+## Who may be bright
+
+Woodland is busy, so colour is rationed. This rule comes before realism.
+
+1. **Food** has the strongest colours: strawberry red, honey orange, beetle teal, pale seed.
+2. **Trail** is violet, the one hue the ground never has.
+3. **Ants** are the darkest thing on the ground, with a lit edge: warm by day, moon-blue at night.
+4. **Everything else** stays in earths and greens. Litter is held back in colour; plants are deep green.
+
+M3 and M4 add the player's scents (`#3fae7a` recall, `#4a86d8` repulsion, `#ef5a3c` alarm) and the predators' signals. They sit at levels 1 and 2 and must differ from violet in shape as well as in hue.
+
+## Keeping ants visible
+
+- **The ground clears where ants pass.** Litter, grass and plants shrink away from trails, food and the nest, and grow back when traffic stops. Tall plants keep a wider distance.
+- **Ants behind something show through** as a faint shape.
+- **Trail, food and ants shine by themselves** a little at night.
+- New scenery taller than an ant uses `yieldToAnts` (`src/ui/world/trail.ts`).
+
+## Light
+
+One lamp is both sun and moon; it goes out, moves and lights again. All values are the `MOMENTS` table in `src/ui/world/daylight.ts`.
+
+| Time | Light | Feeling |
+|---|---|---|
+| Dawn | Low from the left, pale pink; lilac sky | Cool, soft, long shadows |
+| Day | High from behind, warm white | Clear, full colour |
+| Dusk | Low from the right, orange | Hot, long shadows |
+| Night | High moon, blue | Dark but readable: open ground is grey-blue, cover nearly black |
+
+- **Cover is shade.** Leaves that are never drawn cast broken shadows on covered cells at every hour, and plants stand there. Open ground is evenly lit. What looks exposed is exposed.
+- Moving things have soft patches as shadows, stretched away from the lamp; still things have true shadows.
+- Seasons and weather (M5) change this table and the scenery colours, never the rules above.
+
+## Materials
+
+- Ground, bark, stones, ferns, wood sorrel and celandine are scans from Poly Haven (CC0). List in [CREDITS.md](../public/assets/CREDITS.md).
+- What we draw ourselves (ants, food, fallen leaves, grass, water, nest) stands beside photographs: natural proportions, small irregularities, plausible gloss. No flat colours, no outlines.
+- Food shows what is left by losing parts: bites, legs and wing cases, single seeds, single drops. Fruit browns and wrinkles as it rots.
+- More outside material must be CC0 or as free, and light: one plant is at most about 2500 triangles.
+
+## Lens
+
+Top and bottom of the picture slightly out of focus, darker corners, a trace of glow. The player can switch the soft focus off. The middle of the picture, where one plays, is always sharp.
+
+## Type
+
+| Use | Face |
+|---|---|
+| Title of the game and headings | Young Serif |
+| Everything else, and **every number** | Figtree |
+
+Young Serif has old-style figures in which 0 reads as o: never use it for numbers. Text is at least 12.6 px, and grows with *Dimensione dei testi*.
+
+## Interface
+
+- **Colours:** bone `#f1ead9` text, ash `#c3bca5` secondary text, straw `#e9dcb8` for the selected thing and main button, moss `#1b2118` to `#12170f` panels, amber `#f0b45a` for gauges and warnings. They are the variables at the top of `src/ui/page.css`.
+- **Panels:** nearly opaque moss, a hairline of straw, corners of 10 px; controls inside have 7 px. Gaps are multiples of 8 px.
+- **Selected** is a straw background with dark content. **Hover** is a faint light wash. **Keyboard focus** is a straw outline.
+- **Motion:** 140 ms for controls, 220 ms for pages, nothing that bounces. The system setting for reduced motion is respected.
+- Menus lie over the living world, never over a flat background.
+- Only what works is shown: no disabled buttons for features to come.
+
+## Icons
+
+All in `src/ui/icons.ts`, drawn for this game.
+
+- 32 × 32 grid, about 2.5 units of margin, one line of 1.7 with round ends and joints.
+- The main shape has a light wash of its own colour (18%); secondary parts are lines only; small solid dots where needed.
+- Animals from above, plants and things from the side.
+- Only the three scents have a colour of their own, through `--wash` and `--wash-strength`.
+- Every icon must be recognisable at 24 px.
+
+## Pace
+
+60 pictures per second with 400 ants on the owner's Mac. Sharpness gives way first, by itself. Anything new is measured with 400 ants out before it is accepted.

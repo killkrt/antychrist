@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 
 /** Default look: tilted, close enough to tell single ants apart. */
-const START = { distance: 62, tilt: 48 };
-const LIMITS = { distance: [14, 150], tilt: [12, 70] };
+const START = { distance: 60, tilt: 47 };
+/** Behind a menu the view turns slowly by itself, in radians per second. */
+const IDLE_TURN = 0.02;
+const LIMITS = { distance: [14, 165], tilt: [12, 70] };
 /** Per second, for the keys: share of the distance, radians, and zoom factor. */
 const KEY_PACE = { pan: 0.7, turn: 1.6, zoom: 2.2 };
 const MOVES: Record<string, 'left' | 'right' | 'up' | 'down' | 'turnLeft' | 'turnRight' | 'in' | 'out'> = {
@@ -27,7 +29,9 @@ const MOVES: Record<string, 'left' | 'right' | 'up' | 'down' | 'turnLeft' | 'tur
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Drag to move, right-drag to turn and tilt, wheel to zoom; the same with the keys. */
-export function createCamera(canvas: HTMLCanvasElement, home: THREE.Vector3, mapSize: number) {
+export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
+  const home = new THREE.Vector3();
+  let idle = false;
   const camera = new THREE.PerspectiveCamera(35, 1, 1, 600);
   const controls = new MapControls(camera, canvas);
   controls.enableDamping = true;
@@ -38,7 +42,7 @@ export function createCamera(canvas: HTMLCanvasElement, home: THREE.Vector3, map
 
   const held = new Set<string>();
   addEventListener('keydown', (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (idle || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.code === 'KeyC') recentre();
     if (event.code in MOVES) {
       held.add(event.code);
@@ -48,7 +52,6 @@ export function createCamera(canvas: HTMLCanvasElement, home: THREE.Vector3, map
   addEventListener('keyup', (event) => held.delete(event.code));
   // macOS sends no keyup while Cmd is down, and none at all to a page that lost the focus.
   addEventListener('blur', () => held.clear());
-  recentre();
 
   function recentre(): void {
     const tilt = THREE.MathUtils.degToRad(START.tilt);
@@ -60,6 +63,10 @@ export function createCamera(canvas: HTMLCanvasElement, home: THREE.Vector3, map
   function shift(by: THREE.Vector3): void {
     controls.target.add(by);
     camera.position.add(by);
+  }
+
+  function turn(angle: number): void {
+    camera.position.sub(controls.target).applyAxisAngle(UP, angle).add(controls.target);
   }
 
   function followKeys(seconds: number): void {
@@ -82,7 +89,20 @@ export function createCamera(canvas: HTMLCanvasElement, home: THREE.Vector3, map
 
   return {
     camera,
+    recentre,
+    /** Another map, another nest. */
+    goHome(nest: THREE.Vector3): void {
+      home.copy(nest);
+      recentre();
+    },
+    /** While a menu is open the player's hands are elsewhere. */
+    setIdle(on: boolean): void {
+      idle = on;
+      controls.enabled = !on;
+      held.clear();
+    },
     update(seconds: number): void {
+      if (idle) turn(IDLE_TURN * seconds);
       if (held.size > 0) followKeys(seconds);
       controls.update();
       // The point looked at never leaves the map, so the map cannot be lost.

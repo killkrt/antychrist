@@ -22,6 +22,8 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource/young-serif": "^5.3.1",
     "three": "^0.188.0"
   }
 }
