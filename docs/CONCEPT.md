@@ -199,6 +199,7 @@ Le frasi sono generate da template, in un modulo separato dalla simulazione.
 - **Minacce**: elenco dei predatori attivi con la loro attenzione e il pulsante **Perché?**.
 - **Previsione**: meteo di domani e fonti di cibo in scadenza.
 - **Cronaca**: elenco scorrevole, ogni voce cliccabile per centrare la mappa.
+- **Suoni**: il bosco dell'entroterra di Savona, con gli animali giusti per ora e stagione. Ogni pericolo ha il suo rumore, e quando arriva il bosco tace. Bosco, pericoli e comandi si regolano o si spengono dalle impostazioni.
 - **Suggerimenti**: un riquadro in basso spiega ogni cosa la prima volta che succede, una volta sola. Si spengono, o si rivedono, dalle impostazioni.
 
 Testi dell'interfaccia in italiano, raccolti in un unico file di stringhe.

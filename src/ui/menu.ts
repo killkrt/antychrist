@@ -182,7 +182,15 @@ export function createMenu(actions: MenuActions) {
       element('div', 'setting', element('div', '', texts.hintsAgain), element('div', 'options', again)),
       element(
         'section',
-        'stops',
+        'part',
+        element('h3', '', texts.sounds),
+        row('soundAmbience', texts.soundAmbience, texts.volumes),
+        row('soundDangers', texts.soundDangers, texts.volumes),
+        row('soundTouches', texts.soundTouches, texts.volumes),
+      ),
+      element(
+        'section',
+        'part',
         element('h3', '', texts.stops),
         element('p', 'note', texts.stopsHint),
         row('stopPredator', texts.stopPredator, texts.onOff),

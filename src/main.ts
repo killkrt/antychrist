@@ -27,6 +27,7 @@ import './ui/page.css';
 import { clearSlot, labelOf, loadGame, loadSlot, storeGame, storeInSlot } from './ui/savedGame.ts';
 import { loadSettings, storeSettings } from './ui/settings.ts';
 import type { Settings } from './ui/settings.ts';
+import { createSound } from './ui/sound/index.ts';
 import { STRINGS } from './ui/strings.ts';
 import { createThreats } from './ui/threats.ts';
 import { createTools, MEASURE_KEYS, TOOL_KEYS } from './ui/tools.ts';
@@ -78,7 +79,12 @@ function play(stage: Stage): void {
   let snowing = 0;
 
   const hud = createHud({ setSpeed, openMenu: pause, goHome: () => stage.camera.recentre() });
-  const brush = createBrush(canvas, stage, () => state, hud.lackEssence);
+  const sound = createSound();
+  const lackEssence = () => {
+    hud.lackEssence();
+    sound.touch('lack');
+  };
+  const brush = createBrush(canvas, stage, () => state, lackEssence, sound.touch);
   const hints = createHints();
   const hintCard = createHintCard(hints.close);
   const tools = createTools({ take, resize, toggle }, hintCard.root);
@@ -109,9 +115,12 @@ function play(stage: Stage): void {
     saved: loadGame,
     settings: () => settings,
     changeSettings(changed) {
+      // A volume can only be chosen by ear; the wood is already heard behind the menu.
+      const tried = changed.soundDangers !== settings.soundDangers;
       settings = changed;
       storeSettings(settings);
       applySettings(settings);
+      if (tried) sound.warn('bird');
     },
     startHintsOver: hints.startOver,
     start: (seed) => enter(createGame(seed)),
@@ -212,6 +221,7 @@ function play(stage: Stage): void {
     const stops = news.some(({ stop }) => stop !== null && settings[STOP_SETTINGS[stop]] === 'on');
     // A signal is only worth giving if there is time to answer it.
     const slows = news.some(({ urgent }) => urgent) && (pacer.speed === 'fast' || pacer.speed === 'fastest');
+    for (const each of news) if (each.sound) sound.warn(each.sound, stage.sideOf(each.cell));
     alert.tell(news[0], stops ? 'stopped' : slows ? 'slowed' : null);
     // Also before stopping: that is the speed at which the game will go on.
     if (slows) setSpeed('normal');
@@ -223,9 +233,12 @@ function play(stage: Stage): void {
   }
   function showHint(): void {
     const name = hints.current;
-    if (hintCard.show(name, hints.waiting)) tools.point((name && hintOf(name).points) ?? []);
+    if (!hintCard.show(name, hints.waiting)) return;
+    tools.point((name && hintOf(name).points) ?? []);
+    if (name) sound.touch('hint');
   }
-  function applySettings({ picture, softEdges, textSize, hints: wanted }: Settings): void {
+  function applySettings({ picture, softEdges, textSize, hints: wanted, soundAmbience, soundDangers, soundTouches }: Settings): void {
+    sound.setVolumes({ ambience: soundAmbience, dangers: soundDangers, touches: soundTouches });
     if (wanted === 'off') hints.silence();
     stage.setQuality({ sharpness: picture === 'high' ? 1.75 : 1.25, softEdges: softEdges === 'on' });
     document.documentElement.dataset.text = textSize;
@@ -256,6 +269,10 @@ function play(stage: Stage): void {
     menu.openEnding(state);
   }
 
+  // After the button has done its work, so that a new volume is heard at once.
+  addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('button')) sound.touch('press');
+  });
   addEventListener('keydown', (event) => {
     if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.code === 'Escape') {
@@ -271,13 +288,17 @@ function play(stage: Stage): void {
       event.preventDefault();
       if (performance.now() - stoppedAt < SPACE_DEAF) return;
       setSpeed(pacer.speed === 'paused' ? speedBeforePause : 'paused');
+      sound.touch('press');
     } else if (event.code in SPEED_KEYS) {
       setSpeed(SPEED_KEYS[event.code]);
+      sound.touch('press');
     } else if (event.code in TOOL_BY_KEY) {
       const tool = TOOL_BY_KEY[event.code];
       take(brush.tool === tool ? null : tool);
+      sound.touch('press');
     } else if (event.code in MEASURE_BY_KEY) {
       toggle(MEASURE_BY_KEY[event.code]);
+      sound.touch('press');
     } else if (event.key === 'Enter' && document.activeElement === document.body) {
       hints.close();
     } else if (event.code === 'KeyT') {
@@ -285,6 +306,7 @@ function play(stage: Stage): void {
     } else if (event.code === 'KeyZ') {
       const sizes = Object.keys(BRUSH_SIZES) as BrushSize[];
       resize(sizes[(sizes.indexOf(brush.size) + 1) % sizes.length]);
+      sound.touch('press');
     }
   });
   // Closing the page is not losing the game.
@@ -316,6 +338,8 @@ function play(stage: Stage): void {
       alert.update(elapsed / 1000, pacer.speed === 'paused');
     }
     stage.draw(state, pacer.fraction, elapsed / 1000);
+    // The colony behind the main menu is alive even though nobody plays it.
+    sound.update(state, elapsed / 1000, pacer.speed === 'paused');
     // After the picture, which is when the views have read the world.
     label.update(state, measures, brush.tool !== null);
     canvas.classList.remove('waiting');
@@ -323,7 +347,7 @@ function play(stage: Stage): void {
   });
 
   // For trying things out from the browser console, never in the built game.
-  if (import.meta.env.DEV) Object.assign(window, { antychrist: { pacer, stage, advance, menu, act, get state() { return state; } } });
+  if (import.meta.env.DEV) Object.assign(window, { antychrist: { pacer, stage, sound, advance, menu, act, get state() { return state; } } });
 }
 
 /** `?seed=7` in the address goes straight to that map. */

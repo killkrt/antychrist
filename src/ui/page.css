@@ -756,14 +756,14 @@ input {
   gap: 1rem;
   min-height: 3.6rem;
 }
-.stops {
+.part {
   border-top: 1px solid var(--line);
   padding-top: 0.6rem;
 }
-.sheet .stops h3 {
+.sheet .part h3 {
   margin-bottom: 0.2rem;
 }
-.stops .setting {
+.part .setting {
   min-height: 3rem;
 }
 .options {

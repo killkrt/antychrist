@@ -13,7 +13,7 @@ export const BRUSH_SIZES = { thin: 0, medium: 1, wide: 2 } as const;
 export type BrushSize = keyof typeof BRUSH_SIZES;
 
 /** What the player holds, and what it does to the ground under the pointer. */
-export function createBrush(canvas: HTMLCanvasElement, stage: Stage, game: () => GameState, lackEssence: () => void) {
+export function createBrush(canvas: HTMLCanvasElement, stage: Stage, game: () => GameState, lackEssence: () => void, heard: (what: 'paint' | 'alarm') => void) {
   let tool: Tool | null = null;
   let size: BrushSize = 'thin';
   let pointer: { x: number; y: number } | null = null;
@@ -28,7 +28,8 @@ export function createBrush(canvas: HTMLCanvasElement, stage: Stage, game: () =>
     if (cell === null) return;
     canvas.setPointerCapture(event.pointerId);
     if (tool === 'alarm') {
-      if (!act(game(), { type: 'alarm', cell })) lackEssence();
+      if (act(game(), { type: 'alarm', cell })) heard('alarm');
+      else lackEssence();
       return;
     }
     stroke = new Set();
@@ -69,12 +70,12 @@ export function createBrush(canvas: HTMLCanvasElement, stage: Stage, game: () =>
     lastCell = cell;
     if (fresh.length === 0) return;
     if (tool === 'eraser') {
-      act(state, { type: 'erase', cells: fresh });
+      if (act(state, { type: 'erase', cells: fresh })) heard('paint');
       return;
     }
     const pheromone = tool;
     const wanted = fresh.filter((each) => costOf(state, pheromone, each) > 0);
-    act(state, { type: 'paint', pheromone, cells: wanted });
+    if (act(state, { type: 'paint', pheromone, cells: wanted })) heard('paint');
     if (wanted.some((each) => costOf(state, pheromone, each) > 0)) lackEssence();
   }
 

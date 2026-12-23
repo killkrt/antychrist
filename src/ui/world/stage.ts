@@ -106,6 +106,12 @@ export async function createStage(canvas: HTMLCanvasElement) {
       pointer.setFromCamera(new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2), view.camera);
       return world?.cellAlong(pointer.ray) ?? null;
     },
+    /** Where a cell lies for whoever looks: -1 far to the left, 1 far to the right. */
+    sideOf(cell: number): number {
+      if (!world) return 0;
+      const seen = world.placeOf(cell).clone().applyMatrix4(view.camera.matrixWorldInverse);
+      return THREE.MathUtils.clamp((seen.x / seen.length()) * 2, -0.85, 0.85);
+    },
     /** Takes the view to a cell and marks it for a moment. */
     goTo(cell: number): void {
       if (!world) return;

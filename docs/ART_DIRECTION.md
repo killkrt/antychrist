@@ -143,6 +143,19 @@ All in `src/ui/icons.ts`, drawn for this game.
 - Only the three scents have a colour of their own, through `--wash` and `--wash-strength`.
 - Every icon must be recognisable at 24 px.
 
+## Sound
+
+The owner chose **Bosco vero** on 2026-12-23: the wood as it sounds, recorded from life. The rejected directions are in [sounds/](sounds/index.html).
+
+- **The wood is in Liguria, near Savona.** Only animals that live there are heard, each in its own season and at its own hour. The table is `CALLS` in `src/ui/sound/soundscape.ts`.
+- **The hour can be told by ear**: blackbird and robin at dawn and dusk, scops owl and crickets at night, nightingale on spring nights, tawny owl in autumn.
+- **Sound carries meaning.** Cicadas alone mean that the sun is dangerous; rain silences every animal; under the snow only the wind is left.
+- **Dangers are noises of nature**, never melodies: beating wings and a dive (bird), silk pulled tighter and tighter (spider), a buzz (fly), three short runs of steps (rival scout), a march that grows (raid), far thunder (rain tomorrow), two hollow knocks (hunger).
+- **The wood falls silent when a danger is told**, so that the warning stands alone. Warnings come from the side of the screen where the thing happens.
+- **The player's hand** is answered by small dry things: a twig, leaves. Quieter than any danger.
+- While the game is still the wood goes on, softer.
+- New recordings must be CC0, and of species found in Liguria.
+
 ## Pace
 
 60 pictures per second with 400 ants on the owner's Mac. Sharpness gives way first, by itself. Anything new is measured with 400 ants out before it is accepted.

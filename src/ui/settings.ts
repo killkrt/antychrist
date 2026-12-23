@@ -1,3 +1,6 @@
+import { VOLUMES } from './sound/index.ts';
+import type { Volume } from './sound/index.ts';
+
 type OnOff = 'on' | 'off';
 
 export interface Settings {
@@ -5,6 +8,10 @@ export interface Settings {
   softEdges: OnOff;
   textSize: 'normal' | 'large';
   hints: OnOff;
+  /** How loud the wood, the warnings and the answers to the player's hand are. */
+  soundAmbience: Volume;
+  soundDangers: Volume;
+  soundTouches: Volume;
   /** What stops the game by itself. */
   stopPredator: OnOff;
   stopRival: OnOff;
@@ -18,6 +25,9 @@ const DEFAULTS: Settings = {
   softEdges: 'on',
   textSize: 'normal',
   hints: 'on',
+  soundAmbience: 'medium',
+  soundDangers: 'medium',
+  soundTouches: 'medium',
   stopPredator: 'on',
   stopRival: 'on',
   stopRain: 'on',
@@ -29,6 +39,9 @@ const ALLOWED: { [Name in keyof Settings]: readonly Settings[Name][] } = {
   softEdges: ON_OFF,
   textSize: ['normal', 'large'],
   hints: ON_OFF,
+  soundAmbience: VOLUMES,
+  soundDangers: VOLUMES,
+  soundTouches: VOLUMES,
   stopPredator: ON_OFF,
   stopRival: ON_OFF,
   stopRain: ON_OFF,

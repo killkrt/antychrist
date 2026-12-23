@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="data:,">
+<title>Antychrist: tre modi di suonare il bosco</title>
+<style>
+@font-face { font-family: 'Young Serif'; src: url('../../node_modules/@fontsource/young-serif/files/young-serif-latin-400-normal.woff2'); }
+@font-face { font-family: Figtree; font-weight: 300 900; src: url('../../node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2'); }
+:root { --bone: #f1ead9; --ash: #c3bca5; --moss: #1b2118; --straw: #e9dcb8; --line: #e9dcb82b; }
+* { box-sizing: border-box; margin: 0; }
+body { background: #12170f; color: var(--bone); font: 500 16px/1.5 Figtree, sans-serif; padding: 40px 24px 64px; }
+main { max-width: 1160px; margin: auto; }
+h1, h2 { font-family: 'Young Serif', serif; font-weight: 400; line-height: 1.2; text-wrap: balance; }
+h1 { font-size: 34px; }
+h2 { font-size: 24px; }
+header p { color: var(--ash); max-width: 62ch; margin: 8px 0 32px; }
+.looks { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+section { background: var(--moss); border: 1px solid var(--line); border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+section > p { color: var(--ash); min-height: 6em; }
+button { font: inherit; color: inherit; text-align: left; background: none; border: 1px solid var(--line); border-radius: 7px; padding: 8px 14px 8px 10px; display: flex; align-items: center; gap: 10px; width: 100%; cursor: pointer; position: relative; overflow: hidden; }
+button:hover { background: #e9dcb814; }
+button:focus-visible { outline: 2px solid var(--straw); outline-offset: 2px; }
+button svg { width: 22px; flex: none; fill: none; stroke: var(--straw); stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+button .stop, button.on .play { display: none; }
+button.on .stop { display: block; }
+button.on { border-color: var(--straw); }
+button i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--straw); transform: scaleX(var(--at, 0)); transform-origin: left; }
+.day { padding: 14px; font-weight: 650; }
+.hours { display: flex; gap: 2px; font-size: 13px; color: var(--ash); }
+.hours span { padding: 2px 6px; border-radius: 5px; }
+.hours .now { background: var(--straw); color: #12170f; }
+.list { display: grid; gap: 8px; }
+h3 { font-size: 14px; font-weight: 650; color: var(--ash); }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Tre modi di suonare il bosco</h1>
+<p>È sempre la stessa giornata d'estate in un bosco ligure, più i quattro segnali di pericolo e i pulsanti. Meglio con le cuffie. Per i pericoli, prova a occhi chiusi: capisci chi sta arrivando?</p>
+</header>
+<div class="looks" id="looks"></div>
+</main>
+<script>
+const LOOKS = [
+  ['bosco', '1. Bosco vero', 'Voci registrate dal vero: merlo, pettirosso, capinera, cicale, grilli, assiolo e allocco. I pericoli sono rumori naturali: ali, seta che si tende, ronzio, zampe sulle foglie.'],
+  ['legno', '2. Legno e corde', 'La giornata è suonata da piccoli strumenti di legno, con il bosco appena in sottofondo. Ogni pericolo ha un suo breve motivo.'],
+  ['formica', '3. A misura di formica', 'Il bosco sentito da terra: tutto è enorme, lento e vicino. Le gocce sono tonfi, le ali un temporale, la mosca un motore.'],
+];
+const SIGNALS = [['uccello', 'Uccello'], ['ragno', 'Ragno'], ['mosca', 'Mosca'], ['rivali', 'Colonia rivale']];
+/** Seconds at which each part of the day begins, in every day track. */
+const HOURS = [[0, 'Alba'], [10.5, 'Giorno'], [20.5, 'Pioggia'], [28.5, 'Crepuscolo'], [36.5, 'Notte']];
+const player = new Audio();
+let current = null;
+const make = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? '', textContent: text ?? '' });
+function stop() {
+  player.pause();
+  current?.classList.remove('on');
+  current?.style.removeProperty('--at');
+  document.querySelectorAll('.now').forEach((each) => each.classList.remove('now'));
+  current = null;
+}
+function sample(file, label, className) {
+  const button = make('button', className);
+  button.type = 'button';
+  button.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true"><path class="play" d="M10 6.5 25 16 10 25.5Z"/><path class="stop" d="M9 9h14v14H9Z"/></svg>';
+  button.append(make('span', '', label), make('i'));
+  button.onclick = () => {
+    const again = current === button;
+    stop();
+    if (again) return;
+    current = button;
+    button.classList.add('on');
+    player.src = `${file}.mp3`;
+    // Starting another sound at once interrupts this one: nothing to report.
+    player.play().catch(() => {});
+  };
+  return button;
+}
+player.onended = stop;
+(function draw() {
+  if (current && player.duration) {
+    current.style.setProperty('--at', player.currentTime / player.duration);
+    const hours = current.classList.contains('day') ? [...current.nextElementSibling.children] : [];
+    const now = HOURS.findLastIndex(([from]) => from <= player.currentTime);
+    hours.forEach((each, i) => each.classList.toggle('now', i === now));
+  }
+  requestAnimationFrame(draw);
+})();
+for (const [name, title, text] of LOOKS) {
+  const section = make('section');
+  const hours = make('div', 'hours');
+  hours.append(...HOURS.map(([, hour]) => make('span', '', hour)));
+  const day = make('div', 'list');
+  day.append(sample(`${name}-giornata`, 'Una giornata, 48 secondi', 'day'), hours);
+  const dangers = make('div', 'list');
+  dangers.append(make('h3', '', 'Pericoli'), ...SIGNALS.map(([file, label]) => sample(`${name}-${file}`, label)));
+  const buttons = make('div', 'list');
+  buttons.append(make('h3', '', 'Pulsanti'), sample(`${name}-pulsanti`, 'Pulsante, pennellata, suggerimento'));
+  section.append(make('h2', '', title), make('p', '', text), day, dangers, buttons);
+  document.getElementById('looks').append(section);
+}
+</script>
+</body>
+</html>
