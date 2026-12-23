@@ -40,6 +40,7 @@ export const HINTS = {
   hunger: { icon: 'stores', danger: true, points: ['recall'], begins: isHungry },
   heat: { icon: 'heat', points: ['recall'], begins: (_, fresh) => fresh.has('heatArrived') },
   loss: { icon: 'chronicle', begins: ({ colony: { losses } }) => losses.bird + losses.spider + losses.fly + losses.rival > 0 },
+  tree: { icon: 'tree', points: ['recall'], begins: (_, fresh) => fresh.has('pineShed') || fresh.has('cherryShed') || fresh.has('oakShed') },
   winter: { icon: 'winter', begins: (state) => momentAt(state.tick).season === 'autumn' },
 } as const satisfies Record<string, Hint>;
 export type HintName = keyof typeof HINTS;

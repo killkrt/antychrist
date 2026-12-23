@@ -33,14 +33,57 @@ describe('a saved game', () => {
     expect(throughFile(state)).toEqual(state);
   });
 
+  it('of version 6 goes on in its own wood, without trees', () => {
+    const state = playUntil(createGame(4), 6 * 600, player);
+    state.map.trees = [];
+    for (const source of state.food) source.tree = null;
+    const old = JSON.parse(serializeGame(state));
+    const now = deserializeGame(serializeGame(state));
+    const kinds = { Uint8Array, Uint16Array, Int32Array, Float32Array };
+    const whole = JSON.parse(JSON.stringify(now, (_key, value) => {
+      if (!ArrayBuffer.isView(value)) return value;
+      const name = value.constructor.name as keyof typeof kinds;
+      return { typed: name, bytes: Buffer.from(value.buffer).toString('base64') };
+    }));
+    old.version = 6;
+    old.state = whole;
+    delete old.state.map.trees;
+    for (const source of old.state.food) delete source.tree;
+    const upgraded = deserializeGame(JSON.stringify(old));
+    expect(upgraded).toEqual(state);
+    playUntil(upgraded, TICKS_PER_YEAR, player);
+    expect(upgraded.outcome).not.toBeNull();
+  });
+
+  it('is small enough for the browser to keep five of them', () => {
+    // A browser gives about five million letters; the rest is for settings and labels.
+    expect(serializeGame(whole).length).toBeLessThan(700_000);
+  });
+
+  it('keeps any number exactly, repeated or not', () => {
+    const state = createGame(5);
+    const { trail, usedSince } = state.scents;
+    for (let i = 0; i < trail.length; i++) {
+      trail[i] = i % 700 < 300 ? 0.1 : Math.fround(Math.sqrt(i));
+      usedSince[i] = i % 131 === 0 ? -1 : i * 7919;
+    }
+    expect(throughFile(state)).toEqual(state);
+  });
+
   it('of version 5 gets its weather, its rivals and its roads', () => {
     const state = playUntil(createGame(4), 6 * 600, player);
-    const old = JSON.parse(serializeGame(state), (_key, value) => {
-      if (typeof value?.typed !== 'string') return value;
-      const bytes = Uint8Array.from(Buffer.from(value.bytes, 'base64'));
-      const kinds = { Uint8Array, Uint16Array, Int32Array, Float32Array };
-      return { typed: value.typed, values: [...new kinds[value.typed as keyof typeof kinds](bytes.buffer)] };
-    });
+    state.map.trees = [];
+    for (const source of state.food) source.tree = null;
+    const old = JSON.parse(serializeGame(state));
+    const plain = (value: unknown): unknown => {
+      if (ArrayBuffer.isView(value)) return { typed: value.constructor.name, values: [...(value as Uint8Array)] };
+      if (Array.isArray(value)) return value.map(plain);
+      if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, plain(each)]));
+      return value;
+    };
+    old.state = plain(state);
+    delete old.state.map.trees;
+    for (const source of old.state.food) delete source.tree;
     old.version = 5;
     delete old.state.weather;
     delete old.state.outcome;

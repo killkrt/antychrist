@@ -116,7 +116,7 @@ export function yieldToAnts(material: THREE.MeshStandardMaterial, trail: THREE.T
   const depth = new THREE.MeshDepthMaterial({ map: material.map, alphaTest: material.alphaTest, side: material.side });
   for (const each of [material, depth]) {
     each.onBeforeCompile = patch;
-    each.customProgramCacheKey = () => `yield-${tall}`;
+    each.customProgramCacheKey = () => `yield-${tall}-${size}`;
   }
   return { material, depth };
 }

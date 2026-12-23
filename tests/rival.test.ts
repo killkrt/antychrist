@@ -6,7 +6,7 @@ import { act } from '../src/sim/player.ts';
 import { runPredators } from '../src/sim/predators/index.ts';
 import { deserializeGame, serializeGame } from '../src/sim/save.ts';
 import { PREDATORS } from '../src/sim/tuning.ts';
-import { at, bareMap } from './bareGround.ts';
+import { at, bareMap, putFood } from './bareGround.ts';
 
 const DAY = 600;
 const HABITS = PREDATORS.rival;
@@ -89,7 +89,7 @@ describe('the rival colony (CONCEPT §6.2)', () => {
     const wait = (carcass: boolean) => {
       const state = linked();
       const from = state.tick;
-      if (carcass) state.food.push({ id: 1, kind: 'carcass', cell: at(73, 48), loads: 60, bornTick: from, lastVisitTick: from, found: true });
+      if (carcass) putFood(state, 'carcass', at(73, 48)).found = true;
       watch(state, () => state.predators.rival.visits.length > 0);
       return state.tick - from;
     };

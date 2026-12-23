@@ -3,8 +3,8 @@ import type { Climate } from './climate.ts';
 import type { Ground } from './ground.ts';
 import { Chance } from './scatter.ts';
 
-const DROPS = 5200;
-const FLAKES = 3600;
+/** How many there are for each cell of the map. */
+const THICK = { drops: 0.56, flakes: 0.39 };
 /** Everything falls from this high, in cells. */
 const SKY = 34;
 
@@ -12,6 +12,9 @@ const SKY = 34;
 export function createFalling(ground: Ground, climate: Climate, night: THREE.IUniform<number>) {
   const half = ground.map.size / 2;
   const chance = new Chance(7);
+  const cells = ground.map.size ** 2;
+  const DROPS = Math.round(cells * THICK.drops);
+  const FLAKES = Math.round(cells * THICK.flakes);
   const drop = new Float32Array(DROPS * 2 * 4);
   for (let i = 0; i < DROPS; i++) {
     const [x, z, start, pace] = [chance.between(-half, half), chance.between(-half, half), chance.between(0, 1), chance.between(0.85, 1.2)];

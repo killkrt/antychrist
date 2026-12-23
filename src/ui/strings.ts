@@ -147,6 +147,10 @@ export const STRINGS = {
         title: 'Ogni perdita ha un perché',
         text: 'Clicca la voce nella Cronaca, a destra: vedi dov’è successo, che cosa ha attirato il predatore e come evitarlo la prossima volta.',
       },
+      tree: {
+        title: 'È caduto cibo da un albero',
+        text: 'Dai grandi alberi cadono pinoli in primavera, ciliegie in estate e ghiande in autunno. La Cronaca dice quando: cliccala per vedere dove, e porta lì le formiche con il Richiamo (R).',
+      },
       winter: {
         title: 'L’inverno si avvicina',
         text: 'Per arrivare a primavera ogni operaia avrà bisogno di scorte. La Previsione, a destra, dice quante se ne salvano con quelle di adesso, e quante ne servono.',

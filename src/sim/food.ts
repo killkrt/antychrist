@@ -2,6 +2,7 @@ import { record } from './chronicle.ts';
 import { momentAt, TICKS_PER_DAY } from './clock.ts';
 import type { GameState } from './game.ts';
 import { gap } from './map.ts';
+import type { TreeKind } from './map.ts';
 import { nextFloat, pick, pickWeighted } from './rng.ts';
 import { ANT, FOOD } from './tuning.ts';
 import { isFlooded } from './weather.ts';
@@ -17,20 +18,58 @@ export interface FoodSource {
   /** Last time an ant touched it; the birth tick until then. */
   lastVisitTick: number;
   found: boolean;
+  /** The tree it fell from; null for what grows or dies on the ground. */
+  tree: TreeKind | null;
+}
+
+/** Loads it had when it appeared. */
+export function fullLoads({ kind, tree }: Pick<FoodSource, 'kind' | 'tree'>): number {
+  return tree ? FOOD.trees[tree].loads : FOOD.loads[kind];
 }
 
 /** Food waiting on the first morning: one source close by, the others not far. */
 export function placeFirstFood(state: GameState): void {
   addSource(state, freeSites(state).filter((site) => site.band === 'near'));
   for (let i = 1; i < FOOD.atStart; i++) {
-    addSource(state, freeSites(state).filter((site) => site.band !== 'far'));
+    addSource(state, freeSites(state).filter((site) => site.band === 'near' || site.band === 'medium'));
   }
 }
 
 export function growFoodAtDawn(state: GameState): void {
-  if (state.food.length >= FOOD.maxSources) return;
-  if (nextFloat(state.rng) < FOOD.dawnChance[momentAt(state.tick).season]) addSource(state, freeSites(state));
-  for (let missing = FOOD.minSources - state.food.length; missing > 0; missing--) addSource(state, freeSites(state));
+  growAround(state);
+  growFarAway(state);
+  shedTrees(state);
+}
+
+function growAround(state: GameState): void {
+  const around = () => freeSites(state).filter((site) => site.band !== 'remote');
+  const there = state.food.filter((source) => !source.tree && !isRemote(state, source)).length;
+  if (there >= FOOD.maxSources) return;
+  if (nextFloat(state.rng) < FOOD.dawnChance[momentAt(state.tick).season]) addSource(state, around());
+  for (let missing = FOOD.minSources - state.food.length; missing > 0; missing--) addSource(state, around());
+}
+
+function growFarAway(state: GameState): void {
+  const { dawnChance, maxSources } = FOOD.remote;
+  if (state.food.filter((source) => isRemote(state, source)).length >= maxSources) return;
+  if (nextFloat(state.rng) < dawnChance) addSource(state, freeSites(state).filter((site) => site.band === 'remote'));
+}
+
+function isRemote({ map }: GameState, { cell }: FoodSource): boolean {
+  return map.foodSites.some((site) => site.cell === cell && site.band === 'remote');
+}
+
+/** Each tree lets something fall in its own season, and the chronicle tells of it: a tree is a place to keep an eye on. */
+function shedTrees(state: GameState): void {
+  const { season } = momentAt(state.tick);
+  for (const { kind: tree, feet } of state.map.trees) {
+    const { season: own, kind, dawnChance } = FOOD.trees[tree];
+    if (own !== season || nextFloat(state.rng) >= dawnChance) continue;
+    const free = feet.filter((cell) => state.food.every((source) => source.cell !== cell));
+    if (free.length === 0) continue;
+    const { cell } = putSource(state, kind, pick(state.rng, free), tree);
+    record(state, `${tree}Shed`, { cell, food: kind });
+  }
 }
 
 /** Food changes by itself: fruit rots, honeydew refills while someone comes for it (§4.6). */
@@ -102,13 +141,20 @@ function freeSites(state: GameState) {
 function addSource(state: GameState, sites: { cell: number }[]): void {
   if (sites.length === 0) return;
   const kind = pickWeighted(state.rng, FOOD.seasonWeights[momentAt(state.tick).season]);
-  state.food.push({
+  putSource(state, kind, pick(state.rng, sites).cell, null);
+}
+
+function putSource(state: GameState, kind: FoodKind, cell: number, tree: TreeKind | null): FoodSource {
+  const source: FoodSource = {
     id: state.nextFoodId++,
     kind,
-    cell: pick(state.rng, sites).cell,
-    loads: FOOD.loads[kind],
+    cell,
+    loads: fullLoads({ kind, tree }),
     bornTick: state.tick,
     lastVisitTick: state.tick,
     found: false,
-  });
+    tree,
+  };
+  state.food.push(source);
+  return source;
 }

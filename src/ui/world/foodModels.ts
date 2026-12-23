@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TICKS_PER_DAY } from '../../sim/clock.ts';
 import type { FoodKind, FoodSource } from '../../sim/food.ts';
+import { fullLoads } from '../../sim/food.ts';
 import { FOOD } from '../../sim/tuning.ts';
 import { leafShape, scatter } from './scatter.ts';
 
@@ -32,11 +33,19 @@ export function biteShapes(): Record<FoodKind, { geometry: THREE.BufferGeometry;
 }
 
 export function buildFood(source: FoodSource): FoodModel {
+  switch (source.tree) {
+    case 'pine':
+      return buildPineSeeds(source);
+    case 'cherry':
+      return buildFruit(source, CHERRY);
+    case 'oak':
+      return buildFruit(source, ACORN);
+  }
   switch (source.kind) {
     case 'seeds':
       return buildSeeds(source);
     case 'fruit':
-      return buildBerry(source);
+      return buildFruit(source, STRAWBERRY);
     case 'carcass':
       return buildBeetle(source);
     case 'honeydew':
@@ -94,55 +103,170 @@ function buildSeeds({ id }: FoodSource): FoodModel {
   return { group, update: (source) => showFirst(seeds, source.loads) };
 }
 
-/** A wild strawberry, eaten bite after bite from the ground up. */
-function buildBerry({ id }: FoodSource): FoodModel {
-  const RADIUS = 1.75;
+/** One pine seed for each load left, each with the papery wing that carried it down. */
+function buildPineSeeds(source: FoodSource): FoodModel {
+  const { id } = source;
+  const group = new THREE.Group();
+  const kernel = new THREE.SphereGeometry(0.42, 12, 9).scale(1.25, 0.6, 0.75);
+  const wing = leafShape((along) => 0.34 * Math.sin(Math.PI * along ** 0.6) ** 0.8, { fold: 0.1, arch: 0.12, steps: 7 }).scale(1.7, 1, 1).translate(0.25, 0.05, 0);
+  const shell = new THREE.MeshStandardMaterial({ ...SEED, color: 0xf0dcae, emissive: 0x2a200c });
+  const paper = new THREE.MeshStandardMaterial({ color: 0xc98d4a, emissive: 0x2c1806, roughness: 0.55, side: THREE.DoubleSide });
+  const seeds = Array.from({ length: fullLoads(source) }, (_, i) => {
+    const seed = new THREE.Group();
+    add(seed, kernel, shell);
+    add(seed, wing, paper);
+    const away = 0.62 * Math.sqrt(i);
+    seed.position.set(Math.cos(i * GOLDEN) * away, 0.22 + scatter(id * 100 + i, 7) * 0.16, Math.sin(i * GOLDEN) * away);
+    seed.rotation.set(0, scatter(id * 100 + i, 5) * Math.PI * 2, (scatter(id * 100 + i, 6) - 0.5) * 0.5, 'YXZ');
+    group.add(seed);
+    return seed;
+  });
+  return { group, update: (now) => showFirst(seeds, now.loads) };
+}
+
+/** A big fruit that is eaten bite after bite. Lengths are shares of the radius; it stands upright, then is laid down. */
+interface FruitLook {
+  radius: number;
+  /** Half width at a height from -1 to 1, compared with that of a ball. */
+  width(y: number): number;
+  stretch: number;
+  skin: THREE.Color;
+  flesh: THREE.Color;
+  coat: THREE.MeshPhysicalMaterialParameters;
+  /** Turn around the vertical is drawn by lot; these are the other two. */
+  lean: [number, number];
+  /** Height of the middle when it lies on the ground. */
+  lies: number;
+  /** Small things on the skin, gone where it has been bitten. */
+  pips: number;
+  /** Whatever is not eaten. */
+  dress(fruit: THREE.Group): void;
+}
+
+const STRAWBERRY: FruitLook = {
+  radius: 1.75,
+  width: (y) => 1 - 0.28 * Math.max(0, -y) ** 1.5,
+  stretch: 1.12,
+  skin: SKIN,
+  flesh: FLESH,
+  coat: { roughness: 0.28, clearcoat: 0.8, clearcoatRoughness: 0.2, emissive: 0x2a0202 },
+  // Lying on its side, with the tip towards the viewer of the default camera.
+  lean: [0.5, 1.75],
+  lies: 1.45,
+  pips: 130,
+  dress(berry) {
+    const green = new THREE.MeshStandardMaterial({ color: 0x4b6b2a, roughness: 0.75, side: THREE.DoubleSide });
+    const sepal = leafShape((along) => 0.2 * Math.sin(Math.PI * along ** 0.7), { droop: 0.35 });
+    for (let i = 0; i < 9; i++) {
+      const leaf = add(berry, sepal, green);
+      leaf.scale.setScalar(1.35);
+      leaf.position.y = this.radius * 1.09;
+      leaf.rotation.y = (i / 9) * Math.PI * 2;
+    }
+    const stalk = add(berry, new THREE.CylinderGeometry(0.09, 0.12, 1, 8).translate(0, 0.5, 0), green);
+    stalk.position.y = this.radius * 1.05;
+  },
+};
+
+/** Round and dark, with a dimple where a long stalk begins. */
+const CHERRY: FruitLook = {
+  radius: 1.8,
+  width: (y) => 1 + 0.06 * (1 - y * y),
+  stretch: 0.92,
+  skin: new THREE.Color(0xa3071c),
+  flesh: new THREE.Color(0xf0644e),
+  coat: { roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.08, emissive: 0x2c0106 },
+  lean: [0.25, 0.75],
+  lies: 1.5,
+  pips: 0,
+  dress(cherry) {
+    const green = new THREE.MeshStandardMaterial({ color: 0x7c8a3a, roughness: 0.6 });
+    const bend = new THREE.CatmullRomCurve3([[0, 0.78, 0], [0.12, 1.5, 0.05], [0.5, 2.4, 0.1], [1.15, 3.1, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z).multiplyScalar(this.radius)));
+    add(cherry, new THREE.TubeGeometry(bend, 24, 0.085, 7), green);
+    const knob = add(cherry, new THREE.SphereGeometry(0.17, 10, 8), green);
+    knob.position.copy(bend.getPointAt(1));
+  },
+};
+
+/** Long and smooth, still sitting in its cup. */
+const ACORN: FruitLook = {
+  radius: 1.3,
+  width: (y) => (y < 0 ? 1 - 0.12 * y * y : 1),
+  stretch: 1.55,
+  skin: new THREE.Color(0xc98a34),
+  flesh: new THREE.Color(0xffe9b8),
+  coat: { roughness: 0.24, clearcoat: 0.7, clearcoatRoughness: 0.2, emissive: 0x2a1604 },
+  lean: [0.1, 1.45],
+  lies: 1.12,
+  pips: 0,
+  dress(acorn) {
+    const { radius, stretch } = this;
+    const bark = new THREE.MeshStandardMaterial({ color: 0x8b7350, roughness: 0.9 });
+    const bowl = add(acorn, new THREE.SphereGeometry(radius * 1.13, 32, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), bark);
+    bowl.scale.y = 1.05;
+    bowl.position.y = radius * (stretch - 1.08);
+    const scale = new THREE.SphereGeometry(0.17, 7, 5).scale(1, 0.5, 1);
+    const scales = new THREE.InstancedMesh(scale, bark, 90);
+    const pose = new THREE.Object3D();
+    for (let i = 0; i < scales.count; i++) {
+      const down = Math.acos(1 - ((i + 0.5) / scales.count) * (1 - Math.cos(Math.PI * 0.42)));
+      const out = new THREE.Vector3(Math.sin(down) * Math.cos(i * GOLDEN), Math.cos(down) * 1.05, Math.sin(down) * Math.sin(i * GOLDEN));
+      pose.position.copy(out).multiplyScalar(radius * 1.14).setY(out.y * radius * 1.14 + bowl.position.y);
+      pose.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), out.normalize());
+      pose.updateMatrix();
+      scales.setMatrixAt(i, pose.matrix);
+    }
+    scales.castShadow = true;
+    acorn.add(scales);
+    const stalk = add(acorn, new THREE.CylinderGeometry(0.1, 0.13, 0.7, 7), bark);
+    stalk.position.y = bowl.position.y + radius * 1.4;
+  },
+};
+
+/** Eaten from the ground up. What rots, browns and wrinkles; an acorn keeps. */
+function buildFruit(source: FoodSource, look: FruitLook): FoodModel {
+  const { id } = source;
+  const { radius: RADIUS, width, stretch, lies } = look;
+  const full = fullLoads(source);
+  const rots = source.kind === 'fruit';
   const BITES = 26;
   const group = new THREE.Group();
-  const berry = new THREE.Group();
+  const fruit = new THREE.Group();
   const whole = new THREE.SphereGeometry(RADIUS, 56, 40);
-  const shoulders = (y: number) => 1 - 0.28 * Math.max(0, -y) ** 1.5;
   const position = whole.getAttribute('position');
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i) / RADIUS;
-    position.setXYZ(i, position.getX(i) * shoulders(y), position.getY(i) * 1.12, position.getZ(i) * shoulders(y));
+    position.setXYZ(i, position.getX(i) * width(y), position.getY(i) * stretch, position.getZ(i) * width(y));
   }
   const shape = whole.clone();
   shape.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.count * 3), 3));
-  const skin = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, clearcoat: 0.8, clearcoatRoughness: 0.2, emissive: 0x2a0202 });
-  add(berry, shape, skin);
+  const skin = new THREE.MeshPhysicalMaterial({ vertexColors: true, ...look.coat });
+  const { roughness, clearcoat } = skin;
+  add(fruit, shape, skin);
 
-  const pips = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshStandardMaterial({ color: 0xf0c860, roughness: 0.5 }), 130);
-  const pipSpots = Array.from({ length: pips.count }, (_, i) => {
-    const y = 1 - (2 * (i + 0.5)) / pips.count;
-    const around = Math.sqrt(1 - y * y) * RADIUS * shoulders(y);
-    return new THREE.Vector3(Math.cos(i * GOLDEN) * around, y * RADIUS * 1.12, Math.sin(i * GOLDEN) * around);
+  const pips = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshStandardMaterial({ color: 0xf0c860, roughness: 0.5 }), Math.max(1, look.pips));
+  const pipSpots = Array.from({ length: look.pips }, (_, i) => {
+    const y = 1 - (2 * (i + 0.5)) / look.pips;
+    const around = Math.sqrt(1 - y * y) * RADIUS * width(y);
+    return new THREE.Vector3(Math.cos(i * GOLDEN) * around, y * RADIUS * stretch, Math.sin(i * GOLDEN) * around);
   });
-  berry.add(pips);
-  const green = new THREE.MeshStandardMaterial({ color: 0x4b6b2a, roughness: 0.75, side: THREE.DoubleSide });
-  const sepal = leafShape((along) => 0.2 * Math.sin(Math.PI * along ** 0.7), { droop: 0.35 });
-  for (let i = 0; i < 9; i++) {
-    const leaf = add(berry, sepal, green);
-    leaf.scale.setScalar(1.35);
-    leaf.position.y = RADIUS * 1.09;
-    leaf.rotation.y = (i / 9) * Math.PI * 2;
-  }
-  const stalk = add(berry, new THREE.CylinderGeometry(0.09, 0.12, 1, 8).translate(0, 0.5, 0), green);
-  stalk.position.y = RADIUS * 1.05;
-  // Lying on its side, with the tip towards the viewer of the default camera.
-  const lean = new THREE.Euler(0.5, scatter(id, 6) * 1.2 - 0.6, 1.75);
-  berry.rotation.copy(lean);
-  berry.position.y = 1.45;
-  group.add(berry);
+  pips.visible = look.pips > 0;
+  fruit.add(pips);
+  look.dress(fruit);
+  const lean = new THREE.Euler(look.lean[0], scatter(id, 6) * 1.2 - 0.6, look.lean[1]);
+  fruit.rotation.copy(lean);
+  fruit.position.y = lies;
+  group.add(fruit);
 
-  // Bites start where ants can reach, all around the foot of the berry, and climb.
+  // Bites start where ants can reach, all around the foot of the fruit, and climb.
   const upright = new THREE.Quaternion().setFromEuler(lean).invert();
   const bites = Array.from({ length: BITES }, (_, i) => {
     const y = -0.72 + (i / BITES) * 1.6;
     const around = Math.sqrt(Math.max(0.05, 1 - y * y));
     const angle = i * GOLDEN + scatter(id, 11) * 6;
     const at = new THREE.Vector3(Math.cos(angle) * around, y, Math.sin(angle) * around).applyQuaternion(upright);
-    return { at: at.multiplyScalar(RADIUS * 1.02), radius: 0.62 + scatter(id + i, 12) * 0.28 };
+    at.set(at.x * width(at.y), at.y * stretch, at.z * width(at.y));
+    return { at: at.multiplyScalar(RADIUS * 1.02), radius: (0.62 + scatter(id + i, 12) * 0.28) * (RADIUS / 1.75) };
   });
   const point = new THREE.Vector3();
   const colour = new THREE.Color();
@@ -155,8 +279,8 @@ function buildBerry({ id }: FoodSource): FoodModel {
     const target = shape.getAttribute('position');
     const paint = shape.getAttribute('color');
     const taken = bites.slice(0, eaten);
-    fresh.lerpColors(SKIN, ROTTEN, age * age);
-    const flesh = FLESH.clone().lerp(ROTTEN, age * age * 0.8);
+    fresh.lerpColors(look.skin, ROTTEN, age * age);
+    const flesh = look.flesh.clone().lerp(ROTTEN, age * age * 0.8);
     for (let i = 0; i < target.count; i++) {
       point.fromBufferAttribute(position, i);
       let depth = 0;
@@ -181,16 +305,16 @@ function buildBerry({ id }: FoodSource): FoodModel {
       pips.setMatrixAt(i, pose.matrix);
     });
     pips.instanceMatrix.needsUpdate = true;
-    skin.roughness = 0.28 + age * 0.5;
-    skin.clearcoat = 0.8 * (1 - age);
+    skin.roughness = roughness + age * 0.5;
+    skin.clearcoat = clearcoat * (1 - age);
   }
 
   return {
     group,
-    update(source, tick) {
-      const left = source.loads / FOOD.loads.fruit;
+    update(now, tick) {
+      const left = now.loads / full;
       const eaten = Math.round((1 - left) * BITES);
-      const age = Math.round(((tick - source.bornTick) / (FOOD.fruitDays * TICKS_PER_DAY)) * 24) / 24;
+      const age = rots ? Math.round(((tick - now.bornTick) / (FOOD.fruitDays * TICKS_PER_DAY)) * 24) / 24 : 0;
       if (eaten === shown && age === shownAge) return false;
       shown = eaten;
       shownAge = age;

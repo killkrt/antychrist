@@ -61,17 +61,16 @@ const SHADOW_STEP = 0.5;
 
 export type Daylight = ReturnType<typeof createDaylight>;
 
-export function createDaylight(renderer: THREE.WebGLRenderer, scene: THREE.Scene, mapSize: number, climate: Climate) {
+export function createDaylight(renderer: THREE.WebGLRenderer, scene: THREE.Scene, climate: Climate) {
+  let mapSize = 0;
   const lamp = new THREE.DirectionalLight();
   const sky = new THREE.HemisphereLight();
-  const reach = mapSize * 0.72;
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(4096, 4096);
   lamp.shadow.radius = 2.5;
   lamp.shadow.bias = -0.0004;
   lamp.shadow.normalBias = 0.05;
   lamp.shadow.autoUpdate = false;
-  Object.assign(lamp.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: mapSize * 2.4 });
   scene.add(lamp, lamp.target, sky);
   const surroundings = [reflections(renderer, 0x9fb8b0, 0x2c2416, 0xffe6bd, 9), reflections(renderer, 0x2a3d68, 0x0a0d14, 0xaecbff, 3)];
 
@@ -87,6 +86,14 @@ export function createDaylight(renderer: THREE.WebGLRenderer, scene: THREE.Scene
     shadowAway: { value: new THREE.Vector2() },
     shadowStrength: { value: 0 },
     update,
+    /** Another map: the lamp has to light all of it. */
+    fit(size: number): void {
+      mapSize = size;
+      const reach = size * 0.72;
+      Object.assign(lamp.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: size * 2.4 });
+      lamp.shadow.camera.updateProjectionMatrix();
+      Object.assign(shadowsDrawnAt, { height: 999, side: 999 });
+    },
     /** Something that casts a shadow has changed. */
     refreshShadows: () => (lamp.shadow.needsUpdate = true),
   };

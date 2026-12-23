@@ -9,7 +9,9 @@ import type { Ground, Pond } from './ground.ts';
 import { NOISE } from './groundPaint.ts';
 import { Chance, leafShape, repeat } from './scatter.ts';
 import type { Spot } from './scatter.ts';
+import { tube } from './roots.ts';
 import { yieldToAnts } from './trail.ts';
+import { buildTrees } from './trees.ts';
 
 const LEAF_COLOURS = [0xb08a5c, 0x9a7148, 0xbf9a66, 0x8b6748, 0xa98f63, 0xc7a877, 0x7d5a40];
 /** Fallen in autumn: warm, but never as bright as food. */
@@ -34,6 +36,7 @@ export function buildScenery(ground: Ground, assets: Assets, seed: number, trail
   const chance = new Chance(seed);
   const water = buildWater(ground, climate);
   const nest = buildNest(ground, chance);
+  const trees = buildTrees(ground, assets, seed);
   const group = new THREE.Group();
   group.add(
     buildStones(ground, assets, chance),
@@ -45,12 +48,15 @@ export function buildScenery(ground: Ground, assets: Assets, seed: number, trail
     buildBlock(ground, assets),
     water.group,
     nest.group,
+    trees.group,
     // Last, so that the wood of a map stays where it has always been.
     buildAutumnLeaves(ground, chance, trail, climate),
   );
   return {
     group,
     water: water.material,
+    /** Trunks turn thin in front of what must be seen. */
+    clearView: trees.update,
     /** The water that covers the low ground, there only while it does. */
     flood: water.flood,
     /** The mound grows with the colony. */
@@ -66,6 +72,13 @@ function withoutRootsAtNest(map: GameMap): GameMap {
   return { ...map, terrain };
 }
 
+/** The roots of the great trees are drawn with them. */
+function withoutTreeRoots(map: GameMap): GameMap {
+  const terrain = map.terrain.slice();
+  for (const cell of map.trees.flatMap(({ roots }) => roots.flat())) terrain[cell] = Terrain.litter;
+  return { ...map, terrain };
+}
+
 function createFooting(map: GameMap): (x: number, z: number) => number {
   const lift = blurred(
     Array.from(map.terrain, (kind) => (kind === Terrain.root ? 0.95 : kind === Terrain.litter ? 0.1 : 0.03)),
@@ -75,11 +88,11 @@ function createFooting(map: GameMap): (x: number, z: number) => number {
   return (x, z) => readField(lift, map.size, x + map.size / 2, z + map.size / 2);
 }
 
-/** Random points of the map that pass a test. */
+/** Random points of the map that pass a test: `tries` are for a map 96 cells wide, and grow with it. */
 function pointsWhere(ground: Ground, chance: Chance, tries: number, passes: (cell: number, x: number, z: number) => boolean) {
   const half = ground.map.size / 2 - 0.3;
   const points: THREE.Vector3[] = [];
-  for (let i = 0; i < tries; i++) {
+  for (let i = Math.round(tries * (ground.map.size / 96) ** 2); i > 0; i--) {
     const x = chance.between(-half, half);
     const z = chance.between(-half, half);
     if (passes(ground.cellUnder(x, z), x, z)) points.push(new THREE.Vector3(x, ground.heightAt(x, z), z));
@@ -136,7 +149,7 @@ function buildRoots(ground: Ground, assets: Assets): THREE.Group {
   const group = new THREE.Group();
   const bark = assets.ground.bark;
   const material = new THREE.MeshStandardMaterial({ map: bark, bumpMap: bark, bumpScale: 3, color: 0xd9b48c, roughness: 0.95 });
-  const map = withoutRootsAtNest(ground.map);
+  const map = withoutTreeRoots(withoutRootsAtNest(ground.map));
   for (const patch of patches(map, Terrain.root)) {
     if (patch.length < 3) continue;
     const mesh = new THREE.Mesh(rootShape(ground, longestWay(map, patch)), material);
@@ -166,37 +179,8 @@ function longestWay(map: GameMap, patch: number[]): number[] {
 }
 
 function rootShape(ground: Ground, way: number[]): THREE.BufferGeometry {
-  const RADIUS = 0.72;
-  const SIDES = 12;
-  const middle = new THREE.CatmullRomCurve3(way.filter((_, i) => i % 2 === 0 || i === way.length - 1).map(ground.place));
-  const steps = way.length * 3;
-  const position: number[] = [];
-  const uv: number[] = [];
-  const index: number[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const along = i / steps;
-    const centre = middle.getPointAt(along);
-    const ahead = middle.getTangentAt(along);
-    const side = new THREE.Vector3(-ahead.z, 0, ahead.x).normalize();
-    const taper = Math.min(1, along * 5 + 0.12, (1 - along) * 5 + 0.12) * (1 - along * 0.3);
-    for (let k = 0; k <= SIDES; k++) {
-      const angle = (k / SIDES) * Math.PI * 2;
-      const knots = 1 + 0.1 * Math.sin(i * 0.8 + k * 2.1) + 0.06 * Math.sin(k * 5 + i * 0.2);
-      const reach = RADIUS * taper * knots;
-      const point = centre.clone().addScaledVector(side, Math.cos(angle) * reach * 1.15);
-      position.push(point.x, point.y + Math.sin(angle) * reach + 0.12 * taper, point.z);
-      uv.push((k / SIDES) * 0.7, along * way.length * 0.12);
-      if (i === steps || k === SIDES) continue;
-      const a = i * (SIDES + 1) + k;
-      index.push(a, a + SIDES + 1, a + 1, a + 1, a + SIDES + 1, a + SIDES + 2);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
+  const points = way.filter((_, i) => i % 2 === 0 || i === way.length - 1).map(ground.place);
+  return tube(points, way.length, (along) => 0.72 * Math.min(1, along * 5 + 0.12, (1 - along) * 5 + 0.12) * (1 - along * 0.3));
 }
 
 /** Clear at the edge, dark where it is deep, with the sky between the branches mirrored on top. */
@@ -259,7 +243,7 @@ function waterMaterial(ground: Ground, flooding: Climate | null) {
       )
       .replace('#include <premultiplied_alpha_fragment>', '');
   };
-  material.customProgramCacheKey = () => (flooding ? `flood ${ground.nest.x} ${ground.nest.z}` : 'pond');
+  material.customProgramCacheKey = () => (flooding ? `flood ${half} ${ground.nest.x} ${ground.nest.z}` : `pond ${half}`);
   return material;
 }
 

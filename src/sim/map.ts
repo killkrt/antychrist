@@ -1,9 +1,24 @@
 import { MAP } from './tuning.ts';
 
-export const Terrain = { earth: 0, litter: 1, grass: 2, stone: 3, root: 4, water: 5 } as const;
+export const Terrain = { earth: 0, litter: 1, grass: 2, stone: 3, root: 4, water: 5, tree: 6 } as const;
 export type Terrain = (typeof Terrain)[keyof typeof Terrain];
 
-export type DistanceBand = 'near' | 'medium' | 'far';
+export type DistanceBand = 'near' | 'medium' | 'far' | 'remote';
+
+export type TreeKind = 'pine' | 'cherry' | 'oak';
+
+/** A trunk too wide to be climbed, with its roots spread over the ground. */
+export interface Tree {
+  kind: TreeKind;
+  /** Middle of the trunk, in cells from the corner of the map. */
+  x: number;
+  y: number;
+  radius: number;
+  /** Each root as the cells it runs through, from the trunk outwards. */
+  roots: number[][];
+  /** Where what falls from it can land. */
+  feet: number[];
+}
 
 /** A place where food can appear. */
 export interface FoodSite {
@@ -23,6 +38,7 @@ export interface GameMap {
   elevation: Uint8Array;
   nest: number;
   foodSites: FoodSite[];
+  trees: Tree[];
 }
 
 const STEP_COST: Readonly<Record<Terrain, number>> = {
@@ -32,6 +48,7 @@ const STEP_COST: Readonly<Record<Terrain, number>> = {
   [Terrain.root]: MAP.stepCost.root,
   [Terrain.stone]: Infinity,
   [Terrain.water]: Infinity,
+  [Terrain.tree]: Infinity,
 };
 
 export function cellAt(map: GameMap, x: number, y: number): number {
@@ -51,6 +68,13 @@ export function gap(map: GameMap, a: number, b: number): number {
   const dx = xOf(map, a) - xOf(map, b);
   const dy = yOf(map, a) - yOf(map, b);
   return Math.sqrt(dx * dx + dy * dy);
+}
+
+/** How far the middle of a cell is from the bark of a tree; negative inside the trunk. */
+export function clearOf(map: GameMap, { x, y, radius }: Pick<Tree, 'x' | 'y' | 'radius'>, cell: number): number {
+  const dx = xOf(map, cell) + 0.5 - x;
+  const dy = yOf(map, cell) + 0.5 - y;
+  return Math.sqrt(dx * dx + dy * dy) - radius;
 }
 
 /** Cells within a radius of a place, the place included. */
@@ -158,15 +182,12 @@ export function weighedCosts(map: GameMap, start: number, weight: Float32Array):
   const { first, to, cost: stepCost } = stepsOf(map);
   const cells = weight.length;
   const cost = new Int32Array(cells).fill(-1);
-  const settled = new Uint8Array(cells);
+  const { settled, cellOf, after } = scratchFor(cells, first[cells] + 1);
   let dearest = 1;
   for (let cell = 0; cell < cells; cell++) if (weight[cell] > dearest) dearest = weight[cell];
   // One bucket per cost, as in `walkFrom`, but as linked lists of entries and in a ring as long as the dearest step.
   const ring = Math.ceil(dearest * MAX_STEP_COST) + 2;
   const head = new Int32Array(ring).fill(-1);
-  // Each step is taken at most once, so there are never more entries than steps.
-  const cellOf = new Int32Array(first[cells] + 1);
-  const after = new Int32Array(first[cells] + 1);
   let entries = 1;
   let waiting = 1;
   cost[start] = 0;
@@ -198,6 +219,17 @@ export function weighedCosts(map: GameMap, start: number, weight: Float32Array):
     }
   }
   return cost;
+}
+
+/** Working space of `weighedCosts`, kept from one call to the next: it runs often during play. */
+let scratch = { settled: new Uint8Array(0), cellOf: new Int32Array(0), after: new Int32Array(0) };
+
+/** Each step is taken at most once, so there are never more entries than steps. */
+function scratchFor(cells: number, entries: number): typeof scratch {
+  if (scratch.settled.length !== cells || scratch.cellOf.length < entries) {
+    scratch = { settled: new Uint8Array(cells), cellOf: new Int32Array(entries), after: new Int32Array(entries) };
+  } else scratch.settled.fill(0);
+  return scratch;
 }
 
 /** The dearest step there is: diagonally onto a root. */

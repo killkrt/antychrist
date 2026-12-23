@@ -21,11 +21,12 @@ const PREDATOR_OF: Partial<Record<EventKind, PredatorKind>> = {
 const LOSSES: ReadonlySet<EventKind> = new Set(['birdStruck', 'webCaught', 'infectedDied', 'raidComing', 'raid', 'sunstroke', 'hunger', 'extinct', 'frozen']);
 
 const ICON_OF: Partial<Record<EventKind, IconName>> = {
+  pineShed: 'tree', cherryShed: 'tree', oakShed: 'tree',
   rainComing: 'forecast', rainStarted: 'rain', heatArrived: 'heat', sunstroke: 'heat', hunger: 'stores', thaw: 'spring', frozen: 'winter',
 };
 
 export function iconOf(entry: ChronicleEntry): IconName {
-  return predatorOf(entry) ?? entry.food ?? ICON_OF[entry.kind] ?? 'workers';
+  return predatorOf(entry) ?? ICON_OF[entry.kind] ?? entry.food ?? 'workers';
 }
 
 export function predatorOf({ kind }: ChronicleEntry): PredatorKind | null {

@@ -189,6 +189,7 @@ The game is a small 3D diorama of forest floor, seen from a tilted camera: moder
 | T6.4 | Readability pass on the map: anything the owner struggled to see during the playtests is fixed. |
 | T6.5 | Final visual pass: every screen compared with `ART_DIRECTION.md`; transitions and small details brought to the same level. |
 | T6.6 | 👤 The owner plays a full year. |
+| T6.7 | A larger wood (144 cells a side) with trees that are obstacle, shelter and source of food. Asked for by the owner; done before T6.6. |
 
 **Done when**
 - A full game lasts 30–60 minutes, with no stretch longer than two minutes at 3× in which there is nothing to decide or discover.

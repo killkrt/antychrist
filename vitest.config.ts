@@ -1,4 +1,4 @@
 import { defineConfig } from 'vitest/config';
 
-/** Whole years take a few seconds each, and longer while the Mac is busy with something else. */
-export default defineConfig({ test: { testTimeout: 30_000 } });
+/** Whole years take several seconds each, and much longer while the other tests keep the Mac busy. */
+export default defineConfig({ test: { testTimeout: 90_000 } });

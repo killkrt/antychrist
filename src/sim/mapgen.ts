@@ -1,9 +1,9 @@
-import { cellAt, gap, isOpen, isPassable, longestOpenRuns, Terrain, walkFrom, xOf, yOf } from './map.ts';
-import type { DistanceBand, FoodSite, GameMap } from './map.ts';
+import { cellAt, clearOf, gap, isOpen, isPassable, longestOpenRuns, Terrain, walkFrom, xOf, yOf } from './map.ts';
+import type { DistanceBand, FoodSite, GameMap, Tree, TreeKind } from './map.ts';
 import { inspectMap } from './mapcheck.ts';
 import { between, createRng, intBetween, nextFloat, pick } from './rng.ts';
 import type { Rng } from './rng.ts';
-import { FOOD_SITES, MAP, MAPGEN } from './tuning.ts';
+import { FOOD, FOOD_SITES, MAP, MAPGEN, TREES } from './tuning.ts';
 
 const MAP_STREAM = 1;
 
@@ -37,6 +37,7 @@ function drawMap(rng: Rng): GameMap {
     elevation: new Uint8Array(cells),
     nest: 0,
     foodSites: [],
+    trees: [],
   };
   map.nest = cellAt(map, middle + intBetween(rng, offset), middle + intBetween(rng, offset));
 
@@ -44,11 +45,17 @@ function drawMap(rng: Rng): GameMap {
   shapeElevation(map, rng);
   shapeCover(map, rng, clearings);
   layGround(map, rng);
+  plantTrees(map, rng, clearings);
   growRoots(map, rng);
   dropStones(map, rng);
   fillPonds(map, rng);
   prepareNest(map);
   closePockets(map);
+  for (const tree of map.trees) {
+    // A stone or a pond that came later cuts a root short.
+    tree.roots = tree.roots.map((root) => root.slice(0, firstCut(map, root))).filter((root) => root.length > 2);
+    tree.feet = placeFeet(map, rng, tree);
+  }
   map.foodSites = placeFoodSites(map, rng);
   return map;
 }
@@ -166,6 +173,122 @@ function layGround(map: GameMap, rng: Rng): void {
   }
 }
 
+/** Great trees stand in the wood, never in a clearing: one near the nest, the others all around. */
+function plantTrees(map: GameMap, rng: Rng, clearings: Disc[]): void {
+  const kinds = Object.keys(FOOD.trees) as TreeKind[];
+  const wanted = intBetween(rng, TREES.count);
+  // They take turns, so that every season has its trees.
+  const turn = intBetween(rng, [0, kinds.length - 1]);
+  const nestX = xOf(map, map.nest) + 0.5;
+  const nestY = yOf(map, map.nest) + 0.5;
+  for (let tries = 0; map.trees.length < wanted && tries < 400; tries++) {
+    const radius = between(rng, TREES.radius);
+    const first = map.trees.length === 0;
+    const { dx, dy } = direction(rng);
+    const away = radius + between(rng, TREES.firstClear);
+    const spot: Disc = {
+      x: first ? nestX + dx * away : nextFloat(rng) * map.size,
+      y: first ? nestY + dy * away : nextFloat(rng) * map.size,
+      radius,
+    };
+    const margin = radius + TREES.edgeClear;
+    const fits =
+      Math.min(spot.x, spot.y) >= margin &&
+      Math.max(spot.x, spot.y) <= map.size - margin &&
+      (first || span(spot, nestX, nestY) >= radius + TREES.nestClear) &&
+      clearings.every((clearing) => span(spot, clearing.x, clearing.y) >= radius + clearing.radius + TREES.clearingClear) &&
+      map.trees.every((other) => span(spot, other.x, other.y) >= radius + other.radius + TREES.apart);
+    if (fits) map.trees.push(growTree(map, rng, spot, kinds[(turn + map.trees.length) % kinds.length]));
+  }
+}
+
+function growTree(map: GameMap, rng: Rng, spot: Disc, kind: TreeKind): Tree {
+  const { roots, crown } = TREES;
+  for (let cell = 0; cell < map.terrain.length; cell++) {
+    const clear = clearOf(map, spot, cell);
+    if (clear > crown.reach) continue;
+    // It stands on firm ground, and the shade thins out towards the edge of the crown.
+    map.elevation[cell] = Math.max(1, map.elevation[cell]);
+    const [thin, thick] = crown.cover;
+    map.cover[cell] = Math.max(map.cover[cell], clear > crown.reach - 2 ? thin - 0.1 : thin + (thick - thin) * nextFloat(rng));
+    if (clear <= 0) map.terrain[cell] = Terrain.tree;
+    else if (map.terrain[cell] === Terrain.earth) map.terrain[cell] = Terrain.litter;
+  }
+  const tree: Tree = { kind, ...spot, roots: [], feet: [] };
+  const count = intBetween(rng, roots.count);
+  const start = direction(rng);
+  for (let i = 0; i < count; i++) {
+    const root = growTreeRoot(map, rng, spot, turned(start, (i + (nextFloat(rng) - 0.5) * 0.5) / count));
+    if (root.length > 2) tree.roots.push(root);
+  }
+  return tree;
+}
+
+/** Turns a direction by a share of a full circle. Along a square and back to length 1: no sine, no cosine. */
+function turned({ dx, dy }: { dx: number; dy: number }, share: number): { dx: number; dy: number } {
+  const [ax, ay] = aroundSquare(share);
+  const length = Math.sqrt(ax * ax + ay * ay);
+  const [cos, sin] = [ax / length, ay / length];
+  return { dx: dx * cos - dy * sin, dy: dx * sin + dy * cos };
+}
+
+function aroundSquare(share: number): [number, number] {
+  const at = (((share % 1) + 1) % 1) * 4;
+  const along = at - Math.floor(at);
+  return ([[1 - along, along], [-along, 1 - along], [along - 1, -along], [along, along - 1]] as [number, number][])[Math.floor(at)];
+}
+
+/** It leaves the bark straight, then winds a little, and stops at the open ground, the nest and any other obstacle. */
+function growTreeRoot(map: GameMap, rng: Rng, spot: Disc, { dx, dy }: { dx: number; dy: number }): number[] {
+  const { roots } = TREES;
+  const cells: number[] = [];
+  const steps = intBetween(rng, roots.length);
+  let x = spot.x + dx * (spot.radius + 0.5);
+  let y = spot.y + dy * (spot.radius + 0.5);
+  for (let step = 0; step < steps; step++) {
+    if (x < 1 || y < 1 || x >= map.size - 1 || y >= map.size - 1) break;
+    const cell = cellAt(map, Math.floor(x), Math.floor(y));
+    if (isOpen(map, cell) || gap(map, cell, map.nest) < MAPGEN.nestClearRadius + 1) break;
+    if (map.terrain[cell] !== Terrain.tree && !cells.includes(cell)) {
+      map.terrain[cell] = Terrain.root;
+      map.cover[cell] = Math.max(map.cover[cell], MAPGEN.roots.cover);
+      cells.push(cell);
+    }
+    const bend = direction(rng);
+    dx += bend.dx * roots.bend;
+    dy += bend.dy * roots.bend;
+    const length = Math.sqrt(dx * dx + dy * dy);
+    dx /= length;
+    dy /= length;
+    x += dx;
+    y += dy;
+  }
+  return cells;
+}
+
+function firstCut(map: GameMap, root: number[]): number {
+  const cut = root.findIndex((cell) => map.terrain[cell] !== Terrain.root);
+  return cut === -1 ? root.length : cut;
+}
+
+/** Free, dry places around the trunk. May be fewer than wanted; the inspection then rejects the map. */
+function placeFeet(map: GameMap, rng: Rng, tree: Tree): number[] {
+  const { count, clear } = TREES.feet;
+  const feet: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const free: number[] = [];
+    for (let cell = 0; cell < map.terrain.length; cell++) {
+      const away = clearOf(map, tree, cell);
+      if (away < clear[0] || away > clear[1]) continue;
+      if (!isPassable(map, cell) || map.terrain[cell] === Terrain.root || map.elevation[cell] === 0) continue;
+      if (feet.every((foot) => gap(map, foot, cell) >= FOOD_SITES.spacing)) free.push(cell);
+    }
+    if (free.length === 0) break;
+    feet.push(pick(rng, free));
+  }
+  return feet;
+}
+
 /** Roots wander through sheltered ground and stop where a clearing begins. */
 function growRoots(map: GameMap, rng: Rng): void {
   const { roots } = MAPGEN;
@@ -177,7 +300,7 @@ function growRoots(map: GameMap, rng: Rng): void {
     const steps = intBetween(rng, roots.length);
     for (let step = 0; step < steps; step++) {
       const cell = cellAt(map, Math.floor(x), Math.floor(y));
-      if (isOpen(map, cell)) break;
+      if (isOpen(map, cell) || map.terrain[cell] >= Terrain.root) break;
       map.terrain[cell] = Terrain.root;
       map.cover[cell] = Math.max(map.cover[cell], roots.cover);
       const bend = direction(rng);
@@ -201,6 +324,7 @@ function dropStones(map: GameMap, rng: Rng): void {
       y: nextFloat(rng) * map.size,
       radius: between(rng, MAPGEN.stones.radius),
     };
+    if (isUnderTree(map, stone)) continue;
     stamp(map, rng, stone, (cell) => {
       map.terrain[cell] = Terrain.stone;
     });
@@ -212,7 +336,8 @@ function fillPonds(map: GameMap, rng: Rng): void {
   const { ponds } = MAPGEN;
   const low: number[] = [];
   map.elevation.forEach((level, cell) => {
-    if (level === 0 && !isOpen(map, cell) && gap(map, cell, map.nest) >= ponds.minNestDistance) low.push(cell);
+    if (level !== 0 || isOpen(map, cell) || gap(map, cell, map.nest) < ponds.minNestDistance) return;
+    if (!isUnderTree(map, { x: xOf(map, cell), y: yOf(map, cell), radius: ponds.radius[1] })) low.push(cell);
   });
   if (low.length === 0) return;
   const count = intBetween(rng, ponds.count);
@@ -224,6 +349,11 @@ function fillPonds(map: GameMap, rng: Rng): void {
       map.elevation[cell] = 0;
     });
   }
+}
+
+/** Too close to a trunk, or on its roots where they are thickest. */
+function isUnderTree(map: GameMap, { x, y, radius }: Disc): boolean {
+  return map.trees.some((tree) => span({ x, y, radius }, tree.x, tree.y) < tree.radius + radius + TREES.obstacleClear);
 }
 
 /** Visits the cells of a disc with an uneven edge. */
@@ -261,6 +391,7 @@ function placeFoodSites(map: GameMap, rng: Rng): FoodSite[] {
   const hidden = walkFrom(map, map.nest, (cell) => !isOpen(map, cell));
   const openRuns = longestOpenRuns(map, walk);
   const sites: FoodSite[] = [];
+  const taken = map.trees.flatMap(({ feet }) => feet);
 
   const add = (band: DistanceBand, count: number, wantBeyond?: boolean) => {
     const [min, max] = FOOD_SITES.bands[band].distance;
@@ -272,10 +403,11 @@ function placeFoodSites(map: GameMap, rng: Rng): FoodSite[] {
         if (wantBeyond !== undefined && beyond !== wantBeyond) return false;
         // Food beyond a clearing must also have a longer, hidden way: that choice is the game.
         if (beyond && hidden.cost[cell] < 0) return false;
-        return sites.every((site) => gap(map, site.cell, cell) >= FOOD_SITES.spacing);
+        return taken.every((other) => gap(map, other, cell) >= FOOD_SITES.spacing);
       });
       if (candidates.length === 0) return;
       const cell = pick(rng, candidates);
+      taken.push(cell);
       sites.push({ cell, band, beyondClearing: openRuns[cell] >= FOOD_SITES.clearingCrossing });
     }
   };
@@ -283,6 +415,7 @@ function placeFoodSites(map: GameMap, rng: Rng): FoodSite[] {
   const { bands, beyondClearing } = FOOD_SITES;
   add('far', beyondClearing, true);
   add('far', bands.far.count - beyondClearing);
+  add('remote', bands.remote.count);
   add('medium', bands.medium.count);
   add('near', bands.near.count, false);
   return sites;

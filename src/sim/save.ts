@@ -5,7 +5,7 @@ import { createColonyScents } from './scents.ts';
 import { createWeather } from './weather.ts';
 
 /** Raise it whenever the shape of GameState changes: older files are then brought up to date, or refused, never misread. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 const TYPED_ARRAYS = { Uint8Array, Uint16Array, Int32Array, Float32Array } as const;
 type TypedArrayName = keyof typeof TYPED_ARRAYS;
@@ -18,7 +18,7 @@ export function serializeGame(state: GameState): string {
       const name = value.constructor.name;
       if (!(name in TYPED_ARRAYS)) throw new Error(`Cannot save a ${name} (${key})`);
       if (value instanceof Float32Array && !value.every(Number.isFinite)) throw new Error(`Cannot save ${key}: not all numbers`);
-      return { typed: name, bytes: toText(new Uint8Array(value.buffer, value.byteOffset, value.byteLength)) };
+      return { typed: name, packed: toText(pack(new Uint8Array(value.buffer, value.byteOffset, value.byteLength), TYPED_ARRAYS[name as TypedArrayName].BYTES_PER_ELEMENT)) };
     }
     return value;
   });
@@ -29,13 +29,19 @@ export function deserializeGame(text: string): GameState {
     if (value && typeof value === 'object' && typeof value.typed === 'string') {
       const TypedArray = TYPED_ARRAYS[value.typed as TypedArrayName];
       if (!TypedArray) throw new Error(`Unknown data in the save: ${value.typed}`);
-      // Up to version 5 the numbers were written one by one.
-      return Array.isArray(value.values) ? TypedArray.from(value.values) : new TypedArray(toBytes(value.bytes).buffer);
+      // Up to version 5 the numbers were written one by one, in version 6 whole.
+      if (Array.isArray(value.values)) return TypedArray.from(value.values);
+      const bytes = value.packed === undefined ? toBytes(value.bytes) : unpack(toBytes(value.packed), TypedArray.BYTES_PER_ELEMENT);
+      return new TypedArray(bytes.buffer);
     }
     return value;
   }) as { version?: unknown; state?: GameState } | null;
   if (file?.version === 5 && file.state) {
     addYear(file.state);
+    file.version = 6;
+  }
+  if (file?.version === 6 && file.state) {
+    addTrees(file.state);
     file.version = SAVE_VERSION;
   }
   if (file?.version !== SAVE_VERSION || !file.state) {
@@ -54,6 +60,73 @@ function addYear(state: GameState): void {
   for (const ant of state.ants) ant.sun = 0;
   for (const entry of state.chronicle) entry.stolen = 0;
   for (const { visits } of Object.values(state.predators)) for (const visit of visits) visit.raid = null;
+}
+
+/** Version 7 brought trees and a wider map: a game begun before goes on in its own wood, which has none. */
+function addTrees(state: GameState): void {
+  state.map.trees = [];
+  for (const source of state.food) source.tree = null;
+}
+
+/**
+ * Most layers are the same value over and over, so runs are written once: a count, then the byte. All the first bytes
+ * of the numbers come first, then all the second ones, and so on, because the high bytes hardly ever change.
+ * A count up to 127 announces that many bytes, plus one, to be taken as they are; from 128 on, a run of count - 125.
+ */
+function pack(bytes: Uint8Array, width: number): Uint8Array {
+  const count = bytes.length / width;
+  const planes = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) planes[(i % width) * count + Math.floor(i / width)] = bytes[i];
+  // At worst one more byte every 128.
+  const packed = new Uint8Array(bytes.length + Math.ceil(bytes.length / 128));
+  let length = 0;
+  let plain = 0;
+  const flush = (end: number) => {
+    while (plain < end) {
+      const taken = Math.min(128, end - plain);
+      packed[length++] = taken - 1;
+      packed.set(planes.subarray(plain, plain + taken), length);
+      length += taken;
+      plain += taken;
+    }
+  };
+  for (let i = 0; i < planes.length; ) {
+    let end = i + 1;
+    while (end < planes.length && end - i < LONGEST_RUN && planes[end] === planes[i]) end++;
+    if (end - i >= SHORTEST_RUN) {
+      flush(i);
+      packed[length++] = end - i + 125;
+      packed[length++] = planes[i];
+      plain = end;
+    }
+    i = end;
+  }
+  flush(planes.length);
+  return packed.subarray(0, length);
+}
+
+const SHORTEST_RUN = 3;
+const LONGEST_RUN = 130;
+
+function unpack(packed: Uint8Array, width: number): Uint8Array<ArrayBuffer> {
+  let total = 0;
+  for (let i = 0; i < packed.length; i += packed[i] < 128 ? packed[i] + 2 : 2) total += packed[i] < 128 ? packed[i] + 1 : packed[i] - 125;
+  const planes = new Uint8Array(total);
+  for (let i = 0, at = 0; i < packed.length; ) {
+    const count = packed[i++];
+    if (count < 128) {
+      planes.set(packed.subarray(i, i + count + 1), at);
+      i += count + 1;
+      at += count + 1;
+    } else {
+      planes.fill(packed[i++], at, at + count - 125);
+      at += count - 125;
+    }
+  }
+  const each = total / width;
+  const bytes = new Uint8Array(total);
+  for (let i = 0; i < total; i++) bytes[i] = planes[(i % width) * each + Math.floor(i / width)];
+  return bytes;
 }
 
 /** Bytes as letters (base64), a third of the length of the numbers written out: several games have to fit in the browser. */

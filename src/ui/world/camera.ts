@@ -7,7 +7,8 @@ const START = { distance: 60, tilt: 47 };
 const IDLE_TURN = 0.02;
 /** Share of the way to a place made in a second. */
 const GLIDE = 7;
-const LIMITS = { distance: [14, 165], tilt: [12, 70] };
+/** The furthest view takes in the whole map: `furthest` is for each cell of its side. */
+const LIMITS = { nearest: 14, furthest: 1.72, tilt: [12, 70] };
 /** Per second, for the keys: share of the distance, radians, and zoom factor. */
 const KEY_PACE = { pan: 0.7, turn: 1.6, zoom: 2.2 };
 const MOVES: Record<string, 'left' | 'right' | 'up' | 'down' | 'turnLeft' | 'turnRight' | 'in' | 'out'> = {
@@ -31,18 +32,19 @@ const MOVES: Record<string, 'left' | 'right' | 'up' | 'down' | 'turnLeft' | 'tur
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Drag to move, right-drag to turn and tilt, wheel to zoom; the same with the keys. */
-export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
+export function createCamera(canvas: HTMLCanvasElement) {
+  let mapSize = 0;
   const home = new THREE.Vector3();
   let idle = false;
   let dragging = false;
   /** Where the view is on its way to; null when it stays put. */
   let going: THREE.Vector3 | null = null;
-  const camera = new THREE.PerspectiveCamera(35, 1, 1, 600);
+  const camera = new THREE.PerspectiveCamera(35, 1, 1, 700);
   const controls = new MapControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
   controls.zoomToCursor = true;
-  [controls.minDistance, controls.maxDistance] = LIMITS.distance;
+  controls.minDistance = LIMITS.nearest;
   [controls.minPolarAngle, controls.maxPolarAngle] = LIMITS.tilt.map(THREE.MathUtils.degToRad);
 
   controls.addEventListener('start', () => {
@@ -116,7 +118,9 @@ export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
     pixelsPerCell: () =>
       canvas.clientHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.distanceTo(controls.target)),
     /** Another map, another nest. */
-    goHome(nest: THREE.Vector3): void {
+    goHome(nest: THREE.Vector3, size: number): void {
+      mapSize = size;
+      controls.maxDistance = size * LIMITS.furthest;
       home.copy(nest);
       recentre();
     },

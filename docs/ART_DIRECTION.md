@@ -18,7 +18,9 @@ Same map (42), default camera. New work is compared with these.
 
 Seasons and weather (M5): [summer heat](art/season-summer-heat.jpg) · [autumn](art/season-autumn.jpg) · [winter](art/season-winter.jpg) · [rain](art/weather-rain.jpg) · [flood](art/weather-flood.jpg) · [end screen](art/ending.jpg)
 
-The first four and the main menu date from M2: the bars at the bottom and the Essence came with M3.
+Trees (M6): [an oak in autumn, cut open because food lies behind it](art/tree-oak-autumn.jpg) · [what falls from them](art/tree-food.jpg)
+
+The first four, the main menu and the trees show the wood of 144 cells. All the others show the smaller wood of before, without trees: they still hold for what they are about, not for the ground.
 
 ## Who may be bright
 
@@ -63,6 +65,16 @@ Each has a colour **and** a shape, so that none depends on colour alone.
 - **Shadows of the bird** fall on everything, plants and ants included.
 - Models are in `src/ui/world/predatorModels.ts`: drawn by us, with small overlapping parts (feathers, joints) instead of smooth skins.
 
+## Trees
+
+Pine, cherry and oak, six to eight in a wood. Code in `src/ui/world/trees.ts`.
+
+- **Only the foot is drawn**: a wide trunk that fades out above, and roots that spread on the ground. The crown is never seen, only its shade.
+- **Told apart by the bark**: red plates (pine), dark with fine rings (cherry), grey and furrowed with moss (oak).
+- **A trunk never hides the game.** When food, a danger, the nest, the brush or several ants are behind it, it opens: what is left is a low stump with dark wood inside, and the ants show over it. It closes again when nothing is behind. One ant passing by is not enough.
+- **The shadow of the trunk is short**, whatever the hour: a true one would darken half the view.
+- **What falls keeps the colours of food**: dark red cherry, amber acorn, pale pine seeds with a wing. It drops from above the view and hops once.
+
 ## Keeping ants visible
 
 - **The ground clears where ants pass and where the player paints.** Litter, grass and plants shrink away from trails, food and the nest, and grow back when traffic stops. Tall plants keep a wider distance.
@@ -104,7 +116,7 @@ All eased values are in `src/ui/world/climate.ts`: nothing jumps, unless a game 
 
 ## Materials
 
-- Ground, bark, stones, ferns, wood sorrel and celandine are scans from Poly Haven (CC0). List in [CREDITS.md](../public/assets/CREDITS.md).
+- Ground, bark, stones, ferns, wood sorrel, celandine and the bark of the trees are scans from Poly Haven (CC0). List in [CREDITS.md](../public/assets/CREDITS.md).
 - What we draw ourselves (ants, food, fallen leaves, grass, water, nest) stands beside photographs: natural proportions, small irregularities, plausible gloss. No flat colours, no outlines.
 - Food shows what is left by losing parts: bites, legs and wing cases, single seeds, single drops. Fruit browns and wrinkles as it rots.
 - More outside material must be CC0 or as free, and light: one plant is at most about 2500 triangles.

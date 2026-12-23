@@ -33,6 +33,12 @@ const oneDecimal = (value: number) => (Math.floor(value * 10) / 10).toFixed(1).r
 export function tell({ kind, food, count, cause, stolen }: ChronicleEntry): string {
   const value = Math.floor(cause?.value ?? 0);
   switch (kind) {
+    case 'pineShed':
+      return 'Da un pino sono caduti dei pinoli.';
+    case 'cherryShed':
+      return 'Da un ciliegio è caduto un frutto. Fra tre giorni sarà marcio.';
+    case 'oakShed':
+      return 'Da una quercia è caduta una ghianda.';
     case 'foodFound':
       return FOUND[food!];
     case 'foodFinished':

@@ -73,6 +73,7 @@ describe('painted pheromones', () => {
   });
 
   it('refuse cells outside the map', () => {
-    expect(() => act(createGame(1), { type: 'erase', cells: [96 * 96] })).toThrow(/No cell/);
+    const state = createGame(1);
+    expect(() => act(state, { type: 'erase', cells: [state.map.size ** 2] })).toThrow(/No cell/);
   });
 });

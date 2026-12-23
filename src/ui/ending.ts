@@ -105,6 +105,7 @@ function roadMap(state: GameState): HTMLElement {
     [Terrain.stone]: [104, 100, 90],
     [Terrain.root]: [74, 52, 34],
     [Terrain.water]: [38, 58, 60],
+    [Terrain.tree]: [118, 88, 60],
   };
   lay(
     layer((cell) => {

@@ -3,7 +3,6 @@ import { workersOf } from '../../sim/colony.ts';
 import type { GameState } from '../../sim/game.ts';
 import type { Measure } from '../../sim/trace.ts';
 import { isOpen } from '../../sim/map.ts';
-import { MAP } from '../../sim/tuning.ts';
 import { createAntsView } from './ants.ts';
 import { loadAssets } from './assets.ts';
 import type { Assets } from './assets.ts';
@@ -25,6 +24,7 @@ import { release } from './release.ts';
 import { buildScenery } from './scenery.ts';
 import { createScentsView } from './scents.ts';
 import { createTrailView } from './trail.ts';
+import type { Sight } from './trees.ts';
 import { createMeasuresView } from './views.ts';
 import type { Peaks, Values } from './views.ts';
 
@@ -47,10 +47,10 @@ export async function createStage(canvas: HTMLCanvasElement) {
   const assets = await loadAssets();
   const scene = new THREE.Scene();
   const climate = createClimate();
-  const light = createDaylight(renderer, scene, MAP.size, climate);
+  const light = createDaylight(renderer, scene, climate);
   scene.background = light.backdrop;
   const lens = createLens(renderer, light);
-  const view = createCamera(canvas, MAP.size);
+  const view = createCamera(canvas);
   let world: World | null = null;
   let sharpness = 1;
   const pointer = new THREE.Raycaster();
@@ -96,8 +96,9 @@ export async function createStage(canvas: HTMLCanvasElement) {
     show(state: GameState): void {
       if (world) world.leave(scene);
       climate.update(state, 0, true);
+      light.fit(state.map.size);
       world = createWorld(renderer, scene, state, assets, light, climate);
-      view.goHome(world.home);
+      view.goHome(world.home, state.map.size);
       light.refreshShadows();
     },
     /** The cell under a point of the page; null outside the map. */
@@ -141,6 +142,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
       climate.update(state, seconds);
       light.update(state.tick + fraction);
       if (world.update(state, fraction, seconds)) light.refreshShadows();
+      world.clearView(view.camera.position, state, seconds);
       view.update(seconds);
       lens.take(scene, view.camera);
     },
@@ -158,6 +160,7 @@ interface World {
   valuesAt(state: GameState, cell: number): Values | null;
   remember(state: GameState): void;
   update(state: GameState, fraction: number, seconds: number): boolean;
+  clearView(camera: THREE.Vector3, state: GameState, seconds: number): void;
   leave(scene: THREE.Scene): void;
 }
 
@@ -174,6 +177,7 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
     );
     weatherGround(shader, climate, state.map.size, openness);
   };
+  earth.customProgramCacheKey = () => `earth ${state.map.size}`;
   const surface = new THREE.Mesh(ground.geometry, earth);
   surface.receiveShadow = true;
   const trail = createTrailView(state, ground, light.night, climate.snow);
@@ -195,13 +199,19 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
   /** Drawn once while still empty: otherwise the first stroke would wait for the graphics card to get ready. */
   let warming = true;
   let shadowTick = -1;
+  /** Where the player is about to paint. */
+  let pointed: number | null = null;
   return {
     home: ground.nest,
     peaks: measures.peaks,
     placeOf: ground.place,
     ping: predators.ping,
     cellAlong: (ray) => ground.cellAlong(ray),
-    showBrush: cursor.show,
+    showBrush(mark) {
+      pointed = mark?.cell ?? null;
+      cursor.show(mark);
+    },
+    clearView: (camera, now, seconds) => scenery.clearView(camera, worthSeeing(now, pointed), seconds),
     showMeasures(shown) {
       measures.show(shown);
       measuresChanged = true;
@@ -233,6 +243,7 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
           shadowsChanged = true;
         }
       }
+      if (food.fall(seconds)) shadowsChanged = true;
       falling.update();
       scenery.flood.visible = climate.flood.value > 0.02;
       const drift = seconds * 0.012;
@@ -258,6 +269,16 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
       predators.dispose();
     },
   };
+}
+
+/** What no trunk may hide: ants, food, dangers, and the place the brush is over. */
+function* worthSeeing(state: GameState, pointed: number | null): Generator<Sight> {
+  if (pointed !== null) yield { cell: pointed, weight: 1 };
+  yield { cell: state.map.nest, weight: 1 };
+  for (const { cell } of state.food) yield { cell, weight: 1 };
+  for (const { visits } of Object.values(state.predators)) for (const { cell } of visits) yield { cell, weight: 1 };
+  // One ant that wanders by shows through as a faint shape; a trail deserves more.
+  for (const { cell, load } of state.ants) yield { cell, weight: load ? 0.5 : 0.25 };
 }
 
 /** Season and weather on the ground: wet and dotted with drops, bleached where the sun burns, faded, or under snow. */

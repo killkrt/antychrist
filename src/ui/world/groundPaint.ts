@@ -7,8 +7,10 @@ import type { Ground } from './ground.ts';
 
 const PIXELS = 4096;
 
-/** Value noise and its sum over octaves, for every shader that needs irregular edges. */
+/** Value noise and its sum over octaves, for every shader that needs irregular edges. Two changes to one material may both bring it. */
 export const NOISE = /* glsl */ `
+#ifndef NOISE
+#define NOISE
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -19,7 +21,8 @@ float fbm(vec2 p) {
   float sum = 0., share = .5;
   for (int i = 0; i < 5; i++) { sum += share * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; share *= .5; }
   return sum;
-}`;
+}
+#endif`;
 
 const PAINT = /* glsl */ `
 precision highp float;

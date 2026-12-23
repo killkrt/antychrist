@@ -42,18 +42,20 @@ Ogni scelta di sviluppo va verificata contro questi cinque punti. Se una feature
 
 ### 4.2 Mappa
 
-Griglia 96×96 generata da seed, vista dall'alto. Ogni casella ha:
+Griglia 144×144 generata da seed, vista dall'alto. Ogni casella ha:
 
 | Campo | Valori |
 |---|---|
-| Terreno | terra nuda, lettiera di foglie, erba, sasso, radice, acqua |
+| Terreno | terra nuda, lettiera di foglie, erba, sasso, radice, acqua, tronco |
 | Copertura | 0–1: quanto la casella è nascosta dall'alto |
-| Passo | costo di attraversamento (sasso e acqua non si attraversano) |
+| Passo | costo di attraversamento (sasso, acqua e tronco non si attraversano) |
 | Quota | 0–2: le caselle basse si allagano con la pioggia |
 
 La mappa è divisa in zone di 8×8 caselle, usate dai predatori per decidere dove guardare.
 
 La generazione garantisce un ingresso del nido verso il centro, un misto di aree coperte e scoperte, almeno una radura che separa il nido da una parte delle fonti di cibo e fonti a distanze diverse. Il nido è una sola casella: non esiste un sottosuolo.
+
+**Alberi.** Da sei a otto per bosco: pini, ciliegi e querce, con almeno uno di ogni specie e uno abbastanza vicino al nido da vedersi all'inizio. Il tronco è un ostacolo. Le radici si attraversano a fatica, e il ragno ci tesse volentieri. L'ombra della chioma ripara dall'uccello e dal sole. Ai piedi di ogni albero cade cibo, secondo la stagione (4.6).
 
 ### 4.3 La colonia
 
@@ -100,7 +102,9 @@ Tre grandezze derivate descrivono la traccia e sono ciò che i predatori leggono
 | Carcassa d'insetto | Molti, ricchi | Attira anche gli esploratori rivali | Fretta e discrezione insieme |
 | Melata degli afidi | Pochi al giorno, rinnovabili | Si esaurisce se nessuno passa per 2 giornate | Costanza: obbliga a una pista vecchia |
 
-Le fonti cambiano con la stagione: carcasse e melata in primavera, frutti in estate, semi e poco altro in autunno. Una parte delle fonti migliori compare oltre una radura.
+Le fonti cambiano con la stagione: carcasse e melata in primavera, frutti in estate, semi e poco altro in autunno. Una parte delle fonti migliori compare oltre una radura, e altre ancora più lontano, verso i bordi del bosco: rendono, ma chiedono una pista lunga.
+
+**Dagli alberi.** All'alba può cadere cibo ai piedi di un tronco: pinoli dal pino in primavera, ciliegie dal ciliegio in estate, ghiande dalla quercia in autunno. Pinoli e ghiande si comportano come i semi, le ciliegie come un frutto caduto. I punti sono sempre gli stessi, pochi per albero, quindi si può preparare la pista in anticipo.
 
 ### 4.7 Meteo e stagioni
 
@@ -284,3 +288,5 @@ Scelte fatte in assenza di indicazioni, tutte modificabili:
 - I feromoni del giocatore contano come Intensità: anche gli interventi lasciano traccia.
 - L'inverno chiede un gruppo minimo di 20 operaie: senza, anche una colonia ridotta a una sola formica avrebbe vinto. *(23 dicembre 2026, scelta del proprietario)*
 - Servono circa quattro operaie per accudire ogni larva: una colonia che ha perso molte formiche si riprende lentamente. *(23 dicembre 2026)*
+- Il bosco è largo una volta e mezza quello di prima (144 caselle per lato invece di 96), con più cibo, anche lontano. *(23 dicembre 2026, scelta del proprietario)*
+- Ci sono alberi: grandi tronchi tagliati in alto, che fanno da ostacolo, da riparo e da fonte di cibo. *(23 dicembre 2026, scelta del proprietario)*

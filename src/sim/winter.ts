@@ -1,4 +1,4 @@
-import { record } from './chronicle.ts';
+import { countLater, record } from './chronicle.ts';
 import { workersOf } from './colony.ts';
 import type { GameState } from './game.ts';
 import { WINTER } from './tuning.ts';
@@ -28,9 +28,10 @@ export function passWinter(state: GameState): void {
   const doomed = Math.min(colony.infected.length, colony.resting);
   colony.resting -= doomed;
   colony.losses.fly += doomed;
+  // Each is told with the fly it owes its death to.
+  for (const { entry } of colony.infected.slice(0, doomed)) countLater(state, 'infectedDied', entry);
   colony.infected = [];
   colony.brood = [];
-  if (doomed > 0) record(state, 'infectedDied', { count: doomed });
 
   const workers = colony.resting;
   const { stores } = colony;

@@ -1,6 +1,6 @@
-import { gap, isOpen, isPassable, longestOpenRuns, walkFrom, xOf, yOf } from './map.ts';
+import { clearOf, gap, isOpen, isPassable, longestOpenRuns, walkFrom, xOf, yOf } from './map.ts';
 import type { DistanceBand, GameMap } from './map.ts';
-import { FOOD_SITES, MAP, MAP_GUARANTEES, MAPGEN } from './tuning.ts';
+import { FOOD_SITES, MAP, MAP_GUARANTEES, MAPGEN, TREES } from './tuning.ts';
 
 export interface MapReport {
   /** Shares of the walkable ground. */
@@ -45,7 +45,7 @@ export function inspectMap(map: GameMap): MapReport {
 
   const openRuns = longestOpenRuns(map, walk);
   const hiddenWalk = walkFrom(map, map.nest, (cell) => !isOpen(map, cell));
-  const sites: Record<DistanceBand, number> = { near: 0, medium: 0, far: 0 };
+  const sites: Record<DistanceBand, number> = { near: 0, medium: 0, far: 0, remote: 0 };
   let sitesBeyondClearing = 0;
   map.foodSites.forEach((site, index) => {
     const steps = walk.cost[site.cell] / 10;
@@ -70,6 +70,18 @@ export function inspectMap(map: GameMap): MapReport {
   }
   require(sitesBeyondClearing >= FOOD_SITES.beyondClearing, `${sitesBeyondClearing} food sites beyond a clearing`);
   require(sitesBeyondClearing < map.foodSites.length, 'every food site is beyond a clearing');
+
+  const [fewest, most] = TREES.count;
+  require(map.trees.length >= fewest && map.trees.length <= most, `${map.trees.length} trees`);
+  map.trees.forEach((tree, index) => {
+    require(clearOf(map, tree, map.nest) >= TREES.firstClear[0] - 1, `tree ${index} stands on the nest`);
+    require(tree.roots.length > 0, `tree ${index} has no roots`);
+    require(tree.feet.length === TREES.feet.count, `tree ${index} has ${tree.feet.length} places for its fruit`);
+    for (const foot of tree.feet) {
+      require(walk.cost[foot] >= 0 && map.elevation[foot] > 0, `the fruit of tree ${index} can fall out of reach`);
+      require(map.foodSites.every((site) => gap(map, site.cell, foot) >= FOOD_SITES.spacing), `tree ${index} is too close to other food`);
+    }
+  });
 
   return { openShare, shelteredShare, sites, sitesBeyondClearing, problems };
 }

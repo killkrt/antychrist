@@ -15,11 +15,12 @@ export function bareMap(): GameMap {
     elevation: new Uint8Array(SIZE * SIZE).fill(1),
     nest: at(48, 48),
     foodSites: [],
+    trees: [],
   };
 }
 
 export function putFood(state: GameState, kind: FoodKind, cell: number, loads: number = FOOD.loads[kind]): FoodSource {
-  const source = { id: state.nextFoodId++, kind, cell, loads, bornTick: state.tick, lastVisitTick: state.tick, found: false };
+  const source = { id: state.nextFoodId++, kind, cell, loads, bornTick: state.tick, lastVisitTick: state.tick, found: false, tree: null };
   state.food.push(source);
   return source;
 }

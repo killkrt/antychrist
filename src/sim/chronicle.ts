@@ -5,6 +5,9 @@ import type { Cause } from './predators/predator.ts';
 
 /** Everything the chronicle can tell (§8). The words are in src/narrative. */
 export type EventKind =
+  | 'pineShed'
+  | 'cherryShed'
+  | 'oakShed'
   | 'foodFound'
   | 'foodFinished'
   | 'foodRotted'

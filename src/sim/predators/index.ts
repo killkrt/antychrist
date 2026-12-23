@@ -58,6 +58,8 @@ function lookAround(state: GameState, { habits, threshold, cellOf, sense, haste:
   const lost = habits.everyTicks / habits.forgetTicks;
   for (let place = 0; place < attention.length; place++) {
     const value = sensed ? sensed[place] : 0;
+    // Nearly every place, nearly always.
+    if (value < threshold && attention[place] === 0) continue;
     if (value >= threshold) {
       if (attention[place] === 0) since[place] = state.tick;
       const haste = Math.min(MOST_HASTE, value / threshold) * (remembers(state, mind, habits.memoryReach, cellOf(state.map, place)) ? MEMORY_HASTE : 1) * (ownHaste?.(state, place) ?? 1);

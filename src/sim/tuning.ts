@@ -15,7 +15,7 @@ export const TIME = {
 export const SPEEDS = { paused: 0, normal: 1, fast: 3, fastest: 10 } as const;
 
 export const MAP = {
-  size: 96,
+  size: 144,
   zoneSize: 8,
   /** Cost of entering a cell sideways; 10 is one step on bare ground. Stone and water are impassable. */
   stepCost: { earth: 10, litter: 12, grass: 15, root: 20 },
@@ -31,14 +31,34 @@ export const MAPGEN = {
   nestClearRadius: 4,
   /** The clearing that stands between the nest and part of the food. */
   mainClearing: { distance: [20, 23], radius: [9, 11], shelterRing: 6 },
-  extraClearings: { count: [1, 2], radius: [6, 9], minNestGap: 6 },
+  extraClearings: { count: [3, 5], radius: [6, 9], minNestGap: 6 },
   /** Shares of the map that are low ground and high ground. */
   lowShare: 0.25,
   highShare: 0.25,
-  stones: { count: [12, 18], radius: [0.8, 2.4] },
-  roots: { count: [7, 11], length: [10, 22], cover: 0.65 },
-  ponds: { count: [1, 2], radius: [3, 5], minNestDistance: 14 },
+  stones: { count: [27, 40], radius: [0.8, 2.4] },
+  roots: { count: [10, 16], length: [10, 22], cover: 0.65 },
+  ponds: { count: [2, 4], radius: [3, 5], minNestDistance: 14 },
   grassThreshold: 0.56,
+} as const;
+
+/** The great trees (§4.2). Lengths in cells; `clear` ones are measured from the bark. */
+export const TREES = {
+  count: [6, 8],
+  radius: [4.2, 6.2],
+  /** The first stands where the opening view shows it; the others further out. */
+  firstClear: [13, 19],
+  nestClear: 16,
+  /** Bark to bark. */
+  apart: 16,
+  /** Between the bark and the edge of the map, a clearing, and stones or water. */
+  edgeClear: 4,
+  clearingClear: 6,
+  obstacleClear: 5,
+  roots: { count: [5, 7], length: [7, 13], bend: 0.22 },
+  /** Shade under the crown: as far as this from the bark, and how thick. */
+  crown: { reach: 8, cover: [0.62, 0.82] },
+  /** Places where its fruit lands: how many, and how far from the bark. */
+  feet: { count: 3, clear: [1.8, 5] },
 } as const;
 
 export const FOOD_SITES = {
@@ -47,6 +67,7 @@ export const FOOD_SITES = {
     near: { distance: [8, 17], count: 4 },
     medium: { distance: [18, 31], count: 4 },
     far: { distance: [32, 60], count: 5 },
+    remote: { distance: [61, 92], count: 6 },
   },
   /** How many of the far sites lie beyond a clearing. */
   beyondClearing: 3,
@@ -81,6 +102,14 @@ export const FOOD = {
   /** At dawn there are never fewer sources than this: with nothing to find there is nothing to decide. */
   minSources: 2,
   maxSources: 8,
+  /** The remote places have food of their own, on top of the rest. */
+  remote: { dawnChance: 0.3, maxSources: 3 },
+  /** What falls from each tree, in its own season: chance at each dawn, and how much. */
+  trees: {
+    pine: { season: 'spring', kind: 'seeds', loads: 30, dawnChance: 0.17 },
+    cherry: { season: 'summer', kind: 'fruit', loads: 80, dawnChance: 0.14 },
+    oak: { season: 'autumn', kind: 'seeds', loads: 45, dawnChance: 0.17 },
+  },
 } as const;
 
 /** Rain and heat (§4.7). */
@@ -131,7 +160,7 @@ export const COLONY = {
   broodCost: 2,
   broodDays: 3,
   /** Each worker can look after this much brood: a colony that has lost many is slow to recover. */
-  broodPerWorker: 0.26,
+  broodPerWorker: 0.24,
   /** The queen lays at most one egg in this many ticks. */
   layingTicks: 15,
   /** Share of the workers sent exploring: when stores are comfortable, and when they are empty. */
