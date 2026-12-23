@@ -5,6 +5,8 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 const START = { distance: 60, tilt: 47 };
 /** Behind a menu the view turns slowly by itself, in radians per second. */
 const IDLE_TURN = 0.02;
+/** Share of the way to a place made in a second. */
+const GLIDE = 7;
 const LIMITS = { distance: [14, 165], tilt: [12, 70] };
 /** Per second, for the keys: share of the distance, radians, and zoom factor. */
 const KEY_PACE = { pan: 0.7, turn: 1.6, zoom: 2.2 };
@@ -33,6 +35,8 @@ export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
   const home = new THREE.Vector3();
   let idle = false;
   let dragging = false;
+  /** Where the view is on its way to; null when it stays put. */
+  let going: THREE.Vector3 | null = null;
   const camera = new THREE.PerspectiveCamera(35, 1, 1, 600);
   const controls = new MapControls(camera, canvas);
   controls.enableDamping = true;
@@ -41,7 +45,11 @@ export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
   [controls.minDistance, controls.maxDistance] = LIMITS.distance;
   [controls.minPolarAngle, controls.maxPolarAngle] = LIMITS.tilt.map(THREE.MathUtils.degToRad);
 
-  controls.addEventListener('start', () => (dragging = true));
+  controls.addEventListener('start', () => {
+    dragging = true;
+    going = null;
+  });
+  canvas.addEventListener('wheel', () => (going = null), { passive: true });
   controls.addEventListener('end', () => (dragging = false));
 
   const held = new Set<string>();
@@ -58,6 +66,7 @@ export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
   addEventListener('blur', () => held.clear());
 
   function recentre(): void {
+    going = null;
     const tilt = THREE.MathUtils.degToRad(START.tilt);
     controls.target.copy(home);
     camera.position.copy(home).add(new THREE.Vector3(0, Math.cos(tilt), Math.sin(tilt)).multiplyScalar(START.distance));
@@ -74,6 +83,7 @@ export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
   }
 
   function followKeys(seconds: number): void {
+    going = null;
     const move = { left: 0, right: 0, up: 0, down: 0, turnLeft: 0, turnRight: 0, in: 0, out: 0 };
     for (const code of held) move[MOVES[code]] = 1;
     const offset = camera.position.clone().sub(controls.target);
@@ -94,6 +104,10 @@ export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
   return {
     camera,
     recentre,
+    /** Glides over a place, without turning or changing distance. */
+    goTo(place: THREE.Vector3): void {
+      going = place.clone();
+    },
     /** The hand is moving the view, not pointing at something. */
     get dragging(): boolean {
       return dragging;
@@ -119,6 +133,11 @@ export function createCamera(canvas: HTMLCanvasElement, mapSize: number) {
     update(seconds: number): void {
       if (idle) turn(IDLE_TURN * seconds);
       if (held.size > 0) followKeys(seconds);
+      if (going) {
+        const way = going.clone().sub(controls.target);
+        if (way.length() < 0.1) going = null;
+        else shift(way.multiplyScalar(Math.min(1, seconds * GLIDE)));
+      }
       controls.update();
       // The point looked at never leaves the map, so the map cannot be lost.
       const edge = mapSize / 2;

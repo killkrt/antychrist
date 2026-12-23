@@ -15,6 +15,7 @@ import { createFoodView } from './food.ts';
 import { createGround } from './ground.ts';
 import { paintGround } from './groundPaint.ts';
 import { createLens } from './lens.ts';
+import { createPredatorsView } from './predators.ts';
 import { release } from './release.ts';
 import { buildScenery } from './scenery.ts';
 import { createScentsView } from './scents.ts';
@@ -98,6 +99,12 @@ export async function createStage(canvas: HTMLCanvasElement) {
       pointer.setFromCamera(new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2), view.camera);
       return world?.cellAlong(pointer.ray) ?? null;
     },
+    /** Takes the view to a cell and marks it for a moment. */
+    goTo(cell: number): void {
+      if (!world) return;
+      view.goTo(world.placeOf(cell));
+      world.ping(cell);
+    },
     showBrush(mark: BrushMark | null): void {
       world?.showBrush(mark);
     },
@@ -129,6 +136,8 @@ export async function createStage(canvas: HTMLCanvasElement) {
 interface World {
   home: THREE.Vector3;
   peaks: Peaks;
+  placeOf(cell: number): THREE.Vector3;
+  ping(cell: number): void;
   cellAlong(ray: THREE.Ray): number | null;
   showBrush(mark: BrushMark | null): void;
   showMeasures(measures: ReadonlySet<Measure>): void;
@@ -158,8 +167,9 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
   const scents = createScentsView(state, ground, light.night);
   const measures = createMeasuresView(state, ground);
   const cursor = createCursor(ground);
+  const predators = createPredatorsView(ground, light, ants.placeOf);
   const group = new THREE.Group();
-  group.add(surface, trail.mesh, measures.mesh, scents.mesh, cursor.mesh, scenery.group, food.group, ...ants.meshes);
+  group.add(surface, trail.mesh, measures.mesh, scents.mesh, cursor.mesh, scenery.group, predators.group, food.group, ...ants.meshes);
   scene.add(group);
   let shownTick = -1;
   let shownActions = -1;
@@ -170,6 +180,8 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
   return {
     home: ground.nest,
     peaks: measures.peaks,
+    placeOf: ground.place,
+    ping: predators.ping,
     cellAlong: (ray) => ground.cellAlong(ray),
     showBrush: cursor.show,
     showMeasures(shown) {
@@ -207,6 +219,7 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
       scenery.water.normalMap!.offset.x += drift;
       scenery.water.normalMap!.offset.y += drift * 0.6;
       ants.update(now, fraction, seconds);
+      predators.update(now, fraction, seconds);
       if (warming) {
         warming = false;
         shownActions = -1;
@@ -221,6 +234,7 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
       trail.dispose();
       scents.dispose();
       measures.dispose();
+      predators.dispose();
     },
   };
 }

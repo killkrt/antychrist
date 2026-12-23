@@ -14,7 +14,7 @@ Same map (42), default camera. New work is compared with these.
 |---|---|---|---|
 | ![dawn](art/dawn.jpg) | ![day](art/day.jpg) | ![dusk](art/dusk.jpg) | ![night](art/night.jpg) |
 
-[Main menu](art/main.jpg) · [Icons](art/icons.jpg) · Scents by [day](art/scents-day.jpg) and [night](art/scents-night.jpg) · [Trail views](art/views.jpg)
+[Main menu](art/main.jpg) · [Icons](art/icons.jpg) · Scents by [day](art/scents-day.jpg) and [night](art/scents-night.jpg) · [Trail views](art/views.jpg) · Predators: [bird](art/predator-bird.jpg), [spider](art/predator-spider.jpg), [fly](art/predator-fly.jpg)
 
 The first four and the main menu date from M2: the bars at the bottom and the Essence came with M3.
 
@@ -27,7 +27,7 @@ Woodland is busy, so colour is rationed. This rule comes before realism.
 3. **Ants** are the darkest thing on the ground, with a lit edge: warm by day, moon-blue at night.
 4. **Everything else** stays in earths and greens. Litter is held back in colour; plants are deep green.
 
-The player's scents and, from M4, the predators' signals sit at levels 1 and 2. They must differ from violet and from each other in shape as well as in hue (next section).
+The player's scents and the predators' signals sit at levels 1 and 2. They must differ from violet and from each other in shape as well as in hue (next section).
 
 ## Scents and trail views
 
@@ -45,6 +45,20 @@ Each has a colour **and** a shape, so that none depends on colour alone.
 - **Views** darken the ground a little and share one scale: bone far from the threshold, amber close to it, burning orange past it. Density is dots, age is hatching (leaning the other way from Repulsion), intensity is a plain wash with a pale line at the threshold.
 - **The legend** shows those colours in a strip under each gauge; the turn to orange falls on the threshold mark. Shader and strip both take them from `SCALE` in `src/ui/world/views.ts`.
 - **The label under the pointer** gives the values of that spot, in a small panel below and to the right of the pointer, never over the cell being painted. Its lines are ash, amber or burning by the same rule as the legend.
+
+## Predators and their signals
+
+| Predator | Signal | What is drawn |
+|---|---|---|
+| Bird | Its shadow: faint and circling while it watches, sharp and dark as it comes down | A blackbird, about nine ants long, orange beak and eye ring |
+| Spider | A web that grows thread by thread through dusk | A garden spider with a pale cross; pale silk, brighter than the ground in every light; one cocoon for each ant caught, where it was caught. Ants in the web kick and twist; the caught one is lifted among the threads, and the spider goes to it and winds the silk round it |
+| Fly | It hovers over the trail, lower and lower | A hump-backed fly, larger than in nature; wings are a pale blur |
+
+- **The toothed ring** is the one sign shared by all: bone-white, teeth pointing inwards, never hidden. It closes in as time runs out, and ends as wide as the place in danger; for the spider, as wide as the stretch of trail to cover. No other thing on the ground has teeth.
+- **A plain ring that opens** answers the player who asked "where?": from the chronicle, "Why?" or the T key.
+- **An ant with a pale egg on its back** will die within a day.
+- **Shadows of the bird** fall on everything, plants and ants included.
+- Models are in `src/ui/world/predatorModels.ts`: drawn by us, with small overlapping parts (feathers, joints) instead of smooth skins.
 
 ## Keeping ants visible
 
@@ -95,7 +109,7 @@ Young Serif has old-style figures in which 0 reads as o: never use it for number
 - **Selected** is a straw background with dark content. **Hover** is a faint light wash. **Keyboard focus** is a straw outline.
 - **Motion:** 140 ms for controls, 220 ms for pages, nothing that bounces. The system setting for reduced motion is respected.
 - Menus lie over the living world, never over a flat background.
-- **Top** of the screen tells how things are, **bottom left** is what the player does, **bottom right** is how the player looks. The middle stays free. Explanations open above their own buttons.
+- **Top** of the screen tells how things are, **bottom left** is what the player does, **bottom right** is how the player looks. Under the top bar, dangers stand on the left and the chronicle on the right. The middle stays free, except for the short line that announces a signal. Explanations open above their own buttons.
 - Only what works is shown: no disabled buttons for features to come.
 
 ## Icons

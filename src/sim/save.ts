@@ -1,7 +1,7 @@
 import type { GameState } from './game.ts';
 
-/** Raise it whenever the shape of GameState changes: older files are then refused instead of misread. */
-export const SAVE_VERSION = 3;
+/** Raise it whenever the shape of GameState changes: older files are then brought up to date, or refused, never misread. */
+export const SAVE_VERSION = 5;
 
 const TYPED_ARRAYS = { Uint8Array, Uint16Array, Int32Array, Float32Array } as const;
 type TypedArrayName = keyof typeof TYPED_ARRAYS;
@@ -28,6 +28,11 @@ export function deserializeGame(text: string): GameState {
     }
     return value;
   }) as { version?: unknown; state?: GameState } | null;
+  if (file?.version === 4 && file.state) {
+    // Webs held nobody before version 5.
+    for (const { visits } of Object.values(file.state.predators)) for (const visit of visits) visit.held = [];
+    file.version = SAVE_VERSION;
+  }
   if (file?.version !== SAVE_VERSION || !file.state) {
     throw new Error(`Not a save of version ${SAVE_VERSION} (found ${String(file?.version)})`);
   }

@@ -41,6 +41,8 @@ function watch(seed: number): Watched {
   const near = state.food.filter((source) => bandOf(state, source) === 'near');
   const steady = new Map<number, number>();
   const visits = new Map<number, Map<number, number>>();
+  /** What each ant had left to walk a tick ago: walking always changes it. */
+  const lefts = new Map<number, number>();
   const endings: Ending[] = [];
   let longestTrail = 0;
   let oldestAnt = 0;
@@ -75,7 +77,10 @@ function watch(seed: number): Watched {
     }
     for (const ant of state.ants) {
       oldestAnt = Math.max(oldestAnt, ant.age);
-      if (ant.left <= ant.cost - ANT.pace) continue;
+      const stoodStill = lefts.get(ant.id) === ant.left;
+      lefts.set(ant.id, ant.left);
+      // An ant stuck in a web has not crossed its cell again.
+      if (stoodStill || ant.left <= ant.cost - ANT.pace) continue;
       let cells = visits.get(ant.id);
       if (!cells) visits.set(ant.id, (cells = new Map()));
       const count = (cells.get(ant.cell) ?? 0) + 1;

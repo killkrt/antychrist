@@ -1,5 +1,7 @@
 import { moveAnts } from './ants.ts';
 import type { Ant } from './ants.ts';
+import { record } from './chronicle.ts';
+import type { ChronicleEntry } from './chronicle.ts';
 import { isDawnStart, isYearOver } from './clock.ts';
 import { createColony, runNest, welcome } from './colony.ts';
 import type { Colony } from './colony.ts';
@@ -11,6 +13,8 @@ import { createInfluence, updateInfluence } from './influence.ts';
 import type { Influence } from './influence.ts';
 import { act, createPlayerScents, refillEssence } from './player.ts';
 import type { PlayerAction, PlayerScents } from './player.ts';
+import { createMinds, isInSeason, runPredators } from './predators/index.ts';
+import type { Mind, PredatorKind } from './predators/predator.ts';
 import { createRng } from './rng.ts';
 import type { Rng } from './rng.ts';
 import { createColonyScents, updateTrail } from './scents.ts';
@@ -41,6 +45,9 @@ export interface GameState {
   scents: ColonyScents;
   playerScents: PlayerScents;
   influence: Influence;
+  predators: Record<PredatorKind, Mind>;
+  /** Everything worth telling so far, in order (§8). */
+  chronicle: ChronicleEntry[];
   /** What the player can still spend on scents (§5.1). */
   essence: number;
   /** Every action of the player so far, in order. */
@@ -73,6 +80,8 @@ export function settle(seed: number, map: GameMap): GameState {
     scents,
     playerScents: createPlayerScents(map.terrain.length),
     influence: createInfluence(scents.home),
+    predators: createMinds(map),
+    chronicle: [],
     essence: ESSENCE.max,
     actions: [],
   };
@@ -82,11 +91,15 @@ export function settle(seed: number, map: GameMap): GameState {
 export function advance(state: GameState): void {
   if (isYearOver(state.tick)) return;
   state.tick++;
-  if (isDawnStart(state.tick) && !isYearOver(state.tick)) growFoodAtDawn(state);
+  if (isDawnStart(state.tick) && !isYearOver(state.tick)) {
+    growFoodAtDawn(state);
+    if (isInSeason('fly', state.tick) && !isInSeason('fly', state.tick - 1)) record(state, 'fliesArrived');
+  }
   refillEssence(state);
   ageFood(state);
   updateInfluence(state);
   welcome(state, moveAnts(state));
+  runPredators(state);
   runNest(state);
   updateTrail(state.map, state.scents, state.tick);
 }

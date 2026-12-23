@@ -47,7 +47,7 @@ export function createPointerLabel(canvas: HTMLCanvasElement, stage: Stage) {
         const value = values[measure];
         const threshold = TRACE.thresholds[measure];
         line.dataset.level = levelOf((value ?? 0) / threshold);
-        setText(text, value === null ? STRINGS.measures.covered : STRINGS.measures[measure].value(value, threshold));
+        setText(text, value === null && measure !== 'intensity' ? STRINGS.measures.elsewhere[measure] : STRINGS.measures[measure].value(value ?? 0, threshold));
       }
       // With a brush in hand the cell being painted stays in sight, however close the view is.
       const away = GAP.pointer + (painting ? stage.camera.pixelsPerCell() : 0);

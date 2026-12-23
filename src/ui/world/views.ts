@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GameState } from '../../sim/game.ts';
 import { isOpen, isPassable, zoneOf } from '../../sim/map.ts';
+import { weavableCells } from '../../sim/predators/spider.ts';
 import { ageAt, densityByZone, intensityAt, MEASURES } from '../../sim/trace.ts';
 import type { Measure } from '../../sim/trace.ts';
 import { TRACE } from '../../sim/tuning.ts';
@@ -39,6 +40,7 @@ export function createMeasuresView(state: GameState, ground: Ground) {
   const wanted = Object.fromEntries(MEASURES.map((measure) => [measure, new Float32Array(cells)])) as Record<Measure, Float32Array>;
   const shown = Object.fromEntries(MEASURES.map((measure) => [measure, new Float32Array(cells)])) as Record<Measure, Float32Array>;
   const peaks: Peaks = { density: 0, age: 0, intensity: 0 };
+  const weavable = weavableCells(map);
   /** Ants in the open for each zone, as last read. */
   let zones = densityByZone(state);
   const pixels = new Uint8Array(cells * 4);
@@ -105,7 +107,8 @@ export function createMeasuresView(state: GameState, ground: Ground) {
         if (!isPassable(map, cell)) continue;
         // Only open ground counts: under cover ants can be as many as they like.
         wanted.density[cell] = isOpen(map, cell) ? zones[zoneOf(map, cell)] / thresholds.density : 0;
-        wanted.age[cell] = ageAt(now, cell) / thresholds.age;
+        // And only the places where a spider can weave.
+        wanted.age[cell] = weavable[cell] ? ageAt(now, cell) / thresholds.age : 0;
         wanted.intensity[cell] = intensityAt(now, cell) / thresholds.intensity;
         peaks.age = Math.max(peaks.age, wanted.age[cell]);
         peaks.intensity = Math.max(peaks.intensity, wanted.intensity[cell]);
@@ -116,7 +119,7 @@ export function createMeasuresView(state: GameState, ground: Ground) {
       if (!isPassable(map, cell)) return null;
       return {
         density: isOpen(map, cell) ? zones[zoneOf(map, cell)] : null,
-        age: ageAt(now, cell),
+        age: weavable[cell] ? ageAt(now, cell) : null,
         intensity: intensityAt(now, cell),
       };
     },

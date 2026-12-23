@@ -169,6 +169,206 @@ button {
   transition: width 400ms ease-out;
 }
 
+/* What goes on in the wood: dangers on the left, the chronicle on the right, under the top bar. */
+.boards {
+  position: fixed;
+  inset: 5.9rem 16px auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--gap);
+  pointer-events: none;
+}
+.boards .panel {
+  pointer-events: auto;
+}
+.boards h2 {
+  font-size: 1.07rem;
+  line-height: 1.2;
+}
+.left-side {
+  display: grid;
+  gap: var(--gap);
+  width: 17.5rem;
+  /* Never over the tools at the bottom. */
+  max-height: calc(100vh - 13.5rem);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.threats {
+  display: grid;
+  gap: 2px;
+  padding: 0.7rem 0.5rem 0.5rem;
+}
+.threats h2 {
+  padding: 0 0.5rem 0.3rem;
+}
+.threats .row {
+  gap: 0;
+}
+.threat {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border-radius: var(--small-corner);
+  text-align: left;
+  transition: background var(--quick);
+}
+.threat > span:last-child {
+  flex: 1;
+}
+.threat:enabled:hover,
+.entry:hover {
+  background: #ffffff1a;
+}
+.threat:disabled {
+  cursor: default;
+}
+.threat .picture,
+.threat .level {
+  color: var(--level);
+}
+.threat .level {
+  display: block;
+}
+.threat .gauge {
+  width: 100%;
+  height: 5px;
+  margin-top: 0.3rem;
+}
+.why {
+  flex: none;
+  padding: 0.35rem 0.55rem;
+  border-radius: var(--small-corner);
+  font-size: 0.87rem;
+  color: var(--straw);
+  transition: background var(--quick);
+}
+.why:hover {
+  background: #ffffff1a;
+}
+.answer {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.7rem 1rem 1rem;
+  align-self: start;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #e9dcb855 transparent;
+  animation: appear 140ms ease-out;
+}
+.answer header,
+.chronicle header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.answer h2,
+.chronicle h2 {
+  flex: 1;
+}
+.answer .key,
+.chronicle .key {
+  width: 2rem;
+  height: 2rem;
+  margin-right: -0.5rem;
+}
+.measured {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.measured > div {
+  flex: 1;
+}
+.measured p {
+  margin-top: 0.45rem;
+  color: var(--level);
+  font-variant-numeric: tabular-nums;
+}
+.measured .gauge.marked::after {
+  bottom: -3px;
+}
+.measured .gauge i {
+  background: var(--level);
+}
+.advice {
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--line);
+}
+.advice strong {
+  display: block;
+}
+.answer .option {
+  border: 1px solid var(--line);
+}
+.chronicle {
+  width: 19.5rem;
+  padding: 0.5rem;
+}
+.chronicle header {
+  padding-left: 0.5rem;
+}
+.chronicle .key {
+  margin-right: 0;
+}
+.chronicle > .note {
+  padding: 0.3rem 0.5rem 0.4rem;
+}
+.chronicle ol {
+  list-style: none;
+  padding: 0;
+}
+.chronicle.whole ol {
+  max-height: min(27rem, calc(100vh - 23rem));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #e9dcb855 transparent;
+}
+.chronicle li {
+  animation: appear 220ms ease-out;
+}
+.entry {
+  display: flex;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border-radius: var(--small-corner);
+  text-align: left;
+  font-size: 0.93rem;
+  transition: background var(--quick);
+}
+.entry .picture {
+  color: var(--ash);
+  margin-top: 0.1rem;
+}
+.loss .picture {
+  color: var(--burning);
+}
+.alert {
+  position: fixed;
+  top: 5.9rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.6rem 1rem;
+  text-align: left;
+  border-color: #ff7a5580;
+  animation: appear 140ms ease-out;
+}
+.alert .holder {
+  color: var(--burning);
+}
+.alert .go {
+  color: var(--straw);
+  white-space: nowrap;
+}
+
 .dock {
   position: fixed;
   inset: auto 16px 16px;
@@ -503,6 +703,31 @@ input {
   .level {
     display: block;
     white-space: nowrap;
+  }
+}
+@media (max-width: 1150px) {
+  /* The top bar takes two lines here. */
+  .boards {
+    top: 10.4rem;
+  }
+  .alert {
+    top: 10.4rem;
+  }
+  .left-side {
+    width: 15rem;
+    max-height: calc(100vh - 18rem);
+  }
+  .chronicle.whole ol {
+    max-height: min(27rem, calc(100vh - 26rem));
+  }
+  .chronicle {
+    width: 15.5rem;
+  }
+}
+/* In a low window the answer takes the place of the list until it is closed. */
+@media (max-height: 800px) {
+  .left-side:has(.answer:not([hidden])) .threats {
+    display: none;
   }
 }
 @media (max-width: 900px) {

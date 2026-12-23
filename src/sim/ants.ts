@@ -3,6 +3,7 @@ import type { FoodKind } from './food.ts';
 import type { GameState } from './game.ts';
 import { gap, stepsOf } from './map.ts';
 import { ticksLeft } from './player.ts';
+import { gripOn } from './predators/grip.ts';
 import { intBetween, nextFloat } from './rng.ts';
 import { layTrail } from './scents.ts';
 import { isCovered, smelledTrail } from './trace.ts';
@@ -56,7 +57,10 @@ export function moveAnts(state: GameState): Ant[] {
   const arrived: Ant[] = [];
   for (const ant of state.ants) {
     ant.age++;
+    const grip = gripOn(state, ant);
+    if (grip === 'firm') continue;
     if (ant.goal !== 'flee' && isAlarmed(state, ant.cell)) takeFright(ant);
+    if (ant.goal !== 'flee' && grip) continue;
     ant.left -= ant.goal === 'flee' ? ANT.pace * PHEROMONE.fleePace : ANT.pace;
     if (ant.left > 0) continue;
     if (ant.goal === 'search') lookAround(state, ant);

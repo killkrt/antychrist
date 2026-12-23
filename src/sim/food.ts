@@ -1,3 +1,4 @@
+import { record } from './chronicle.ts';
 import { momentAt, TICKS_PER_DAY } from './clock.ts';
 import type { GameState } from './game.ts';
 import { gap } from './map.ts';
@@ -14,6 +15,7 @@ export interface FoodSource {
   bornTick: number;
   /** Last time an ant touched it; the birth tick until then. */
   lastVisitTick: number;
+  found: boolean;
 }
 
 /** Food waiting on the first morning: one source close by, the others not far. */
@@ -42,7 +44,13 @@ export function ageFood(state: GameState): void {
       source.loads++;
     }
   }
-  state.food = state.food.filter((source) => !isGone(state, source));
+  const gone = state.food.filter((source) => isGone(state, source));
+  if (gone.length === 0) return;
+  state.food = state.food.filter((source) => !gone.includes(source));
+  for (const { found, loads, kind, cell } of gone) {
+    // Nobody can miss what was never found.
+    if (found) record(state, kind === 'honeydew' ? 'foodAbandoned' : loads === 0 ? 'foodFinished' : 'foodRotted', { cell, food: kind });
+  }
 }
 
 function isGone(state: GameState, source: FoodSource): boolean {
@@ -70,6 +78,8 @@ export function smelledFood(state: GameState, cell: number): number | undefined 
 /** Takes one load and says how exciting the find was; undefined when nothing is left. */
 export function takeLoad(state: GameState, source: FoodSource): number | undefined {
   source.lastVisitTick = state.tick;
+  if (!source.found) record(state, 'foodFound', { cell: source.cell, food: source.kind });
+  source.found = true;
   if (source.loads === 0) return undefined;
   const plenty = Math.min(1, source.loads / FOOD.plentyLoads);
   source.loads--;
@@ -90,5 +100,6 @@ function addSource(state: GameState, sites: { cell: number }[]): void {
     loads: FOOD.loads[kind],
     bornTick: state.tick,
     lastVisitTick: state.tick,
+    found: false,
   });
 }

@@ -19,7 +19,7 @@ export function bareMap(): GameMap {
 }
 
 export function putFood(state: GameState, kind: FoodKind, cell: number, loads: number = FOOD.loads[kind]): FoodSource {
-  const source = { id: state.nextFoodId++, kind, cell, loads, bornTick: state.tick, lastVisitTick: state.tick };
+  const source = { id: state.nextFoodId++, kind, cell, loads, bornTick: state.tick, lastVisitTick: state.tick, found: false };
   state.food.push(source);
   return source;
 }

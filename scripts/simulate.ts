@@ -46,7 +46,10 @@ interface Row {
   'peak workers': number;
   'workers at end': number;
   'loads collected': number;
-  starved: number;
+  'lost to bird': number;
+  'lost to spider': number;
+  'lost to fly': number;
+  'lost to hunger': number;
   'food appeared': number;
   actions: number;
   fingerprint: string;
@@ -65,7 +68,7 @@ for (let i = 0; i < games; i++) {
     broken++;
     console.error(`Seed ${state.seed}: ${problems.join('; ')}`);
   }
-  const { extinctTick, peakWorkers, loadsCollected, starved } = state.colony;
+  const { extinctTick, peakWorkers, loadsCollected, losses } = state.colony;
   rows.push({
     seed: state.seed,
     days: state.tick / TICKS_PER_DAY,
@@ -73,7 +76,10 @@ for (let i = 0; i < games; i++) {
     'peak workers': peakWorkers,
     'workers at end': workersOf(state),
     'loads collected': loadsCollected,
-    starved,
+    'lost to bird': losses.bird,
+    'lost to spider': losses.spider,
+    'lost to fly': losses.fly,
+    'lost to hunger': losses.hunger,
     'food appeared': state.nextFoodId - 1,
     actions: state.actions.length,
     fingerprint: fingerprint(state),
@@ -86,14 +92,17 @@ for (let i = 0; i < games; i++) {
 }
 
 console.table(rows);
-const average = (key: 'peak workers' | 'workers at end' | 'loads collected' | 'food appeared' | 'seconds') =>
+type Counted = { [Key in keyof Row]: Row[Key] extends number ? Key : never }[keyof Row];
+const average = (key: Counted) =>
   (rows.reduce((sum, row) => sum + row[key], 0) / rows.length).toFixed(2);
 console.log(`Player "${options.player}", ${games} game(s), ${broken} with problems.`);
 console.log(
   `Alive ${rows.filter((row) => row.outcome === 'alive').length}/${games}. ` +
     `Averages: peak ${average('peak workers')} workers, ${average('workers at end')} at the end, ` +
     `${average('loads collected')} loads collected, food appeared ${average('food appeared')} times, ` +
-    `${average('seconds')} s per game.`,
+    `${average('seconds')} s per game.\n` +
+    `Lost on average: ${average('lost to bird')} to the bird, ${average('lost to spider')} to the spider, ` +
+    `${average('lost to fly')} to the fly, ${average('lost to hunger')} to hunger.`,
 );
 if (broken > 0) process.exitCode = 1;
 

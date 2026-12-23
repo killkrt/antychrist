@@ -1,6 +1,7 @@
 import { workersOf } from './colony.ts';
 import type { GameState } from './game.ts';
 import { isPassable } from './map.ts';
+import { PREDATOR_KINDS } from './predators/index.ts';
 import { COLONY, ESSENCE, TRAIL } from './tuning.ts';
 
 /** States that must never happen, whatever the seed or the player; empty when all is well. */
@@ -21,6 +22,14 @@ export function findImpossible(state: GameState): string[] {
   for (const ant of state.ants) {
     // An obstacle or a cell off the map has no way home.
     if (!(state.scents.home[ant.cell] >= 0 && state.influence.wayHome[ant.cell] >= 0)) problems.push(`ant ${ant.id} is on cell ${ant.cell}`);
+  }
+  for (const { ant: id } of colony.infected) {
+    if (id !== null && !state.ants.some((ant) => ant.id === id)) problems.push(`infected ant ${id} is nowhere`);
+  }
+  for (const kind of PREDATOR_KINDS) {
+    const { attention, visits } = state.predators[kind];
+    if (attention.some((level) => !(level >= 0 && level <= 1))) problems.push(`the attention of the ${kind} is out of range`);
+    for (const { cell } of visits) if (!isPassable(state.map, cell)) problems.push(`the ${kind} is on cell ${cell}`);
   }
   if (!(state.essence >= 0 && state.essence <= ESSENCE.max)) problems.push(`essence is ${state.essence}`);
   for (const scent of state.scents.trail) {

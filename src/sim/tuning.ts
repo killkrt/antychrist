@@ -177,15 +177,91 @@ export const PHEROMONE = {
   refreshTicks: 30,
 } as const;
 
-/** What the predators read (§4.5), and how much of it each lets pass. M4 builds on these. */
+/** What the predators read (§4.5), and how much of it each lets pass. */
 export const TRACE = {
   /** Trail at which a cell starts counting as used, and below which it is abandoned. */
   usedFrom: 1,
   abandonedBelow: 0.25,
   /** Fresh Recall smells like this much trail: harmless by itself, not on top of a busy trail. */
-  recallAsTrail: 8,
+  recallAsTrail: 5,
   /** An Alarm smells like this much trail. */
   alarmAsTrail: 36,
   /** Bird: ants in the open in one zone. Spider: days of use. Fly: scent in one cell. */
-  thresholds: { density: 10, age: 3, intensity: 10 },
+  thresholds: { density: 8, age: 3, intensity: 7 },
+} as const;
+
+/** The predators (§6). What each number means is in `Habits`, in predators/predator.ts. */
+export const PREDATORS = {
+  bird: {
+    seasons: ['spring', 'summer', 'autumn'],
+    /** The colony gets two quiet days to settle in. */
+    fromDay: 3,
+    looks: ['day'],
+    comes: ['day'],
+    everyTicks: 1,
+    noticeTicks: 40,
+    forgetTicks: 240,
+    /** Three seconds at normal speed: time to see the shadow, take the Alarm and lay it. */
+    signalTicks: 30,
+    restTicks: 90,
+    atOnce: 1,
+    memoryTicks: 1200,
+    memoryReach: 6,
+    /** How far its beak gets, how many ants it eats, and how long it stays on the ground. */
+    radius: 3,
+    mostEaten: 8,
+    stayTicks: 14,
+  },
+  spider: {
+    seasons: ['spring', 'summer', 'autumn'],
+    fromDay: 1,
+    looks: ['dawn', 'day', 'dusk', 'night'],
+    comes: ['dusk'],
+    everyTicks: 5,
+    noticeTicks: 120,
+    forgetTicks: 300,
+    signalTicks: 60,
+    restTicks: 0,
+    atOnce: 2,
+    memoryTicks: 1800,
+    memoryReach: 6,
+    /** Size of the web, the same that is drawn, and distance between two webs. */
+    radius: 2.5,
+    spacing: 10,
+    /** It stays as long as it feels an old trail this close: a small patch of Repulsion does not fool it. */
+    feels: 4,
+    /** It hangs its web this close to grass or roots, and this far from the nest. */
+    hangsWithin: 1.5,
+    nestGap: 6,
+    /** Every ant that walks in gets tangled for a second. */
+    tangleTicks: 10,
+    /** One in this many is caught: it dies when the spider has reached it, and takes a while to wrap up. */
+    oneIn: 5,
+    seizeTicks: 15,
+    wrapTicks: 80,
+    /** It moves on when there has been no trail under it for this long. */
+    staysTicks: 1200,
+  },
+  fly: {
+    seasons: ['summer', 'autumn'],
+    fromDay: 1,
+    looks: ['day'],
+    comes: ['day'],
+    everyTicks: 5,
+    noticeTicks: 25,
+    forgetTicks: 200,
+    signalTicks: 40,
+    restTicks: 40,
+    atOnce: 1,
+    memoryTicks: 1200,
+    memoryReach: 6,
+    /** Ants this close stop, and one every so many ticks gets an egg. */
+    radius: 2,
+    layTicks: 20,
+    /** An ant with an egg dies a day later. */
+    killsAfter: 600,
+    /** It gives up, or leaves, when the scent has been weak for this long. */
+    givesUpTicks: 15,
+    staysTicks: 60,
+  },
 } as const;
