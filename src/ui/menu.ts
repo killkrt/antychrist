@@ -2,6 +2,9 @@ import { momentAt } from '../sim/clock.ts';
 import type { GameState } from '../sim/game.ts';
 import { button, element, picture } from './dom.ts';
 import type { IconName } from './icons.ts';
+import { endingSheet } from './ending.ts';
+import { SLOTS } from './savedGame.ts';
+import type { SaveLabel, Slot } from './savedGame.ts';
 import type { Settings } from './settings.ts';
 import { STRINGS } from './strings.ts';
 
@@ -12,6 +15,12 @@ export interface MenuActions {
   changeSettings(settings: Settings): void;
   start(seed: number): void;
   continueSaved(): void;
+  labelOf(slot: Slot): SaveLabel | null;
+  /** False when there was no room. */
+  save(slot: Slot): boolean;
+  /** False when what is there cannot be read. */
+  load(slot: Slot): boolean;
+  clear(slot: Slot): void;
   resume(): void;
   leave(): void;
 }
@@ -31,7 +40,7 @@ export function createMenu(actions: MenuActions) {
     root.hidden = false;
     root.replaceChildren(page());
     // Before the first click or key, a highlighted choice would only look odd.
-    if (navigator.userActivation.hasBeenActive) root.querySelector<HTMLElement>('[data-first]')?.focus();
+    if (navigator.userActivation.hasBeenActive) root.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true });
   }
   function open(page: Page): void {
     if (current) under.push(current);
@@ -70,7 +79,9 @@ export function createMenu(actions: MenuActions) {
       const hint = STRINGS.menu.continueHint(day, STRINGS.seasons[season], saved.seed);
       choices.push(choice('resume', STRINGS.menu.continue, actions.continueSaved, hint));
     }
-    choices.push(choice('newGame', STRINGS.menu.newGame, () => open(newGamePage)), choice('settings', STRINGS.menu.settings, () => open(settingsPage)));
+    choices.push(choice('newGame', STRINGS.menu.newGame, () => open(newGamePage)));
+    if (SLOTS.some((slot) => actions.labelOf(slot))) choices.push(choice('load', STRINGS.menu.load, () => open(loadPage)));
+    choices.push(choice('settings', STRINGS.menu.settings, () => open(settingsPage)));
     first(choices[0]);
     return element('div', 'title', element('h1', '', STRINGS.title), element('p', '', STRINGS.subtitle), element('nav', 'choices', ...choices));
   };
@@ -87,6 +98,8 @@ export function createMenu(actions: MenuActions) {
           'nav',
           'choices',
           first(choice('resume', STRINGS.menu.resume, actions.resume)),
+          choice('save', STRINGS.menu.save, () => open(savePage)),
+          choice('load', STRINGS.menu.load, () => open(loadPage)),
           choice('settings', STRINGS.menu.settings, () => open(settingsPage)),
           choice('exit', STRINGS.menu.leave, actions.leave, STRINGS.menu.leaveHint),
         ),
@@ -160,13 +173,80 @@ export function createMenu(actions: MenuActions) {
     );
   };
 
-  const endingPage = (title: string, text: string): Page => () =>
-    element(
+  /** The places for saved games: to write in one, or to take one up again. */
+  const slotsPage = (saving: boolean): Page => () => {
+    const texts = STRINGS.saves;
+    const notice = element('p', 'note warning');
+    notice.hidden = true;
+    const say = (text: string) => {
+      notice.textContent = text;
+      notice.hidden = false;
+    };
+    const again = () => show(slotsPage(saving));
+    const rows = SLOTS.map((slot) => {
+      const label = actions.labelOf(slot);
+      if (!label && !saving) return null;
+      const name = label ? texts.game(label.day, STRINGS.seasons[label.season], label.workers) : texts.empty;
+      const details = label ? texts.details(label.seed, whenSaved(label.savedAt)) : texts.place(slot);
+      let sure = false;
+      const made = choice(label ? label.season : 'save', name, () => {
+        if (!saving) {
+          if (!actions.load(slot)) say(texts.broken);
+          return;
+        }
+        if (label && !sure) {
+          // A second press is asked for before anything is lost.
+          sure = true;
+          made.querySelector('small')!.textContent = texts.replaceHint;
+          made.classList.add('sure');
+          return;
+        }
+        if (actions.save(slot)) again();
+        else say(texts.failed);
+      }, details);
+      const row = element('div', 'slot', made);
+      if (label) {
+        let certain = false;
+        const remove = button('key', () => {
+          if (certain) {
+            actions.clear(slot);
+            again();
+            return;
+          }
+          certain = true;
+          remove.classList.add('sure');
+          remove.title = texts.removeSure;
+          remove.replaceChildren(texts.removeSure);
+        }, picture('remove', 22));
+        remove.title = texts.remove;
+        remove.setAttribute('aria-label', `${texts.remove}: ${name}`);
+        row.append(remove);
+      }
+      return row;
+    }).filter((row) => row !== null);
+    if (rows.length === 0) say(texts.none);
+    return element(
       'div',
-      'panel sheet',
-      element('h2', '', title),
-      element('p', '', text),
-      element('nav', 'choices', first(choice('newGame', STRINGS.menu.newGame, () => open(newGamePage))), choice('exit', STRINGS.menu.leave, actions.leave)),
+      'panel sheet slots',
+      element('h2', '', saving ? STRINGS.menu.save : STRINGS.menu.load),
+      element('div', 'choices', ...rows),
+      notice,
+      first(backButton()),
+    );
+  };
+  const savePage = slotsPage(true);
+  const loadPage = slotsPage(false);
+
+  const endingPage = (state: GameState): Page => () =>
+    endingSheet(
+      state,
+      element(
+        'nav',
+        'choices across',
+        first(choice('newGame', STRINGS.menu.newGame, () => open(newGamePage))),
+        choice('repeat', STRINGS.ending.again, () => actions.start(state.seed)),
+        choice('exit', STRINGS.menu.leaveEnded, actions.leave),
+      ),
     );
 
   return {
@@ -176,7 +256,7 @@ export function createMenu(actions: MenuActions) {
     },
     openMain: () => openFirst(mainPage, 'title'),
     openPause: () => openFirst(pausePage, 'pause'),
-    openEnding: (title: string, text: string) => openFirst(endingPage(title, text), 'pause'),
+    openEnding: (state: GameState) => openFirst(endingPage(state), 'pause'),
     back,
     close,
   };
@@ -185,3 +265,6 @@ export function createMenu(actions: MenuActions) {
 export function randomSeed(): number {
   return Math.floor(Math.random() * 1_000_000);
 }
+
+const WHEN = new Intl.DateTimeFormat('it', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const whenSaved = (time: number) => WHEN.format(time);

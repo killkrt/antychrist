@@ -6,6 +6,7 @@ import { TICKS_PER_YEAR } from '../src/sim/clock.ts';
 import { createGame } from '../src/sim/game.ts';
 import type { GameState } from '../src/sim/game.ts';
 import { deserializeGame, serializeGame } from '../src/sim/save.ts';
+import { createWeather } from '../src/sim/weather.ts';
 import { busyPlayer, playUntil } from './helpers.ts';
 
 function throughFile(state: GameState): GameState {
@@ -32,14 +33,31 @@ describe('a saved game', () => {
     expect(throughFile(state)).toEqual(state);
   });
 
-  it('of version 4 is brought up to date, webs included', () => {
+  it('of version 5 gets its weather, its rivals and its roads', () => {
     const state = playUntil(createGame(4), 6 * 600, player);
-    expect(state.predators.spider.visits.length).toBeGreaterThan(0);
-    for (const web of state.predators.spider.visits) web.held = [];
-    const old = JSON.parse(serializeGame(state));
-    old.version = 4;
-    for (const web of old.state.predators.spider.visits) delete web.held;
-    expect(deserializeGame(JSON.stringify(old))).toEqual(state);
+    const old = JSON.parse(serializeGame(state), (_key, value) => {
+      if (typeof value?.typed !== 'string') return value;
+      const bytes = Uint8Array.from(Buffer.from(value.bytes, 'base64'));
+      const kinds = { Uint8Array, Uint16Array, Int32Array, Float32Array };
+      return { typed: value.typed, values: [...new kinds[value.typed as keyof typeof kinds](bytes.buffer)] };
+    });
+    old.version = 5;
+    delete old.state.weather;
+    delete old.state.outcome;
+    delete old.state.scents.roads;
+    delete old.state.predators.rival;
+    for (const name of ['raids', 'stolen']) delete old.state.colony[name];
+    for (const name of ['rival', 'heat', 'winter']) delete old.state.colony.losses[name];
+    for (const ant of old.state.ants) delete ant.sun;
+    for (const entry of old.state.chronicle) delete entry.stolen;
+    for (const { visits } of Object.values<{ visits: { raid?: null }[] }>(old.state.predators)) for (const visit of visits) delete visit.raid;
+
+    state.weather = createWeather(4);
+    for (const roads of Object.values(state.scents.roads)) roads.fill(0);
+    const upgraded = deserializeGame(JSON.stringify(old));
+    expect(upgraded).toEqual(state);
+    playUntil(upgraded, TICKS_PER_YEAR, player);
+    expect(upgraded.outcome).not.toBeNull();
   });
 
   it('is refused when it is not a save of this version', () => {

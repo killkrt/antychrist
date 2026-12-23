@@ -2,14 +2,15 @@ import { isAlarmed, sendAnt } from './ants.ts';
 import type { Ant } from './ants.ts';
 import { countLater, record } from './chronicle.ts';
 import type { ChronicleEntry } from './chronicle.ts';
-import { TICKS_PER_DAY } from './clock.ts';
+import { momentAt, TICKS_PER_DAY, TICKS_PER_YEAR } from './clock.ts';
 import type { GameState } from './game.ts';
 import type { PredatorKind } from './predators/predator.ts';
 import { intBetween, nextFloat } from './rng.ts';
-import { COLONY } from './tuning.ts';
+import { COLONY, WEATHER, WINTER } from './tuning.ts';
+import { isRaining } from './weather.ts';
 
 /** What a worker can die of. */
-export type Killer = PredatorKind | 'hunger';
+export type Killer = PredatorKind | 'hunger' | 'heat' | 'winter';
 
 /** A worker with the egg of a fly in it. */
 interface Infected {
@@ -35,6 +36,9 @@ export interface Colony {
   peakWorkers: number;
   loadsCollected: number;
   losses: Record<Killer, number>;
+  /** Raids of the rival colony, and what they have carried off. */
+  raids: number;
+  stolen: number;
   /** When the last worker died; null while the colony lives. */
   extinctTick: number | null;
 }
@@ -49,7 +53,9 @@ export function createColony(): Colony {
     infected: [],
     peakWorkers: COLONY.startWorkers,
     loadsCollected: 0,
-    losses: { bird: 0, spider: 0, fly: 0, hunger: 0 },
+    losses: { bird: 0, spider: 0, fly: 0, rival: 0, heat: 0, hunger: 0, winter: 0 },
+    raids: 0,
+    stolen: 0,
     extinctTick: null,
   };
 }
@@ -86,6 +92,7 @@ export function runNest(state: GameState): void {
   const { colony } = state;
   if (colony.extinctTick !== null) return;
   hatchFlies(state);
+  sunstroke(state);
   colony.stores = Math.max(0, colony.stores - dailyNeed(state) / TICKS_PER_DAY);
   if (isHungry(state)) {
     starve(state);
@@ -97,6 +104,7 @@ export function runNest(state: GameState): void {
     colony.extinctTick = state.tick;
     colony.brood = [];
     record(state, 'extinct');
+    state.outcome = { kind: 'extinct', workers: 0, stores: colony.stores, survivors: 0 };
     return;
   }
   sendOut(state);
@@ -145,10 +153,13 @@ function raiseBrood(state: GameState): void {
 
   // Brood counts as mouths to feed, or a good day would raise more ants than the colony can keep.
   const future = workersOf(state) + colony.brood.length;
-  const reserve = future * COLONY.eatenPerDay * COLONY.reserveDays;
+  const reserve = future * COLONY.eatenPerDay * COLONY.reserveDays[momentAt(state.tick).season];
   if (
     state.tick % COLONY.layingTicks === 0 &&
     future < COLONY.maxWorkers &&
+    colony.brood.length < workersOf(state) * COLONY.broodPerWorker &&
+    // What would not hatch before the winter is not worth the food.
+    state.tick + COLONY.broodDays * TICKS_PER_DAY < TICKS_PER_YEAR &&
     colony.stores - COLONY.broodCost >= reserve
   ) {
     colony.stores -= COLONY.broodCost;
@@ -164,21 +175,34 @@ function starve(state: GameState): void {
   while (colony.starvation >= 1) {
     colony.starvation--;
     if (!loseWorker(state, 'hunger')) return;
-    hungerToday(state).count++;
+    todays(state, 'hunger').count++;
   }
 }
 
-/** One entry a day tells of the dead of hunger. */
-function hungerToday(state: GameState): ChronicleEntry {
+/** Ants that stay too long in the full sun die (§4.7). */
+function sunstroke(state: GameState): void {
+  for (const ant of state.ants.filter((each) => each.sun >= WEATHER.deadlySun)) {
+    dies(state, ant, 'heat');
+    todays(state, 'sunstroke', ant.cell).count++;
+  }
+}
+
+/** One entry a day tells of the dead of hunger, and one of those of heat. */
+function todays(state: GameState, kind: 'hunger' | 'sunstroke', cell = state.map.nest): ChronicleEntry {
   const today = Math.floor(state.tick / TICKS_PER_DAY);
-  const last = state.chronicle.findLast((entry) => entry.kind === 'hunger');
-  return last && Math.floor(last.tick / TICKS_PER_DAY) === today ? last : record(state, 'hunger');
+  const last = state.chronicle.findLast((entry) => entry.kind === kind);
+  return last && Math.floor(last.tick / TICKS_PER_DAY) === today ? last : record(state, kind, { cell });
 }
 
 /** Explorers leave by themselves, more of them when stores are low; the others wait to be called. */
 function sendOut(state: GameState): void {
   const { colony } = state;
-  // Nobody walks out into an Alarm.
+  // Nobody walks out into the rain, and those called before it forget why.
+  if (isRaining(state)) {
+    colony.recruits = 0;
+    return;
+  }
+  // Nor into an Alarm.
   if (isAlarmed(state, state.map.nest)) return;
   const workers = workersOf(state);
   if (colony.resting === 0 || state.ants.length >= workers * COLONY.maxOutShare) return;
@@ -189,7 +213,8 @@ function sendOut(state: GameState): void {
     return;
   }
   const [calm, desperate] = COLONY.explorers;
-  const comfort = Math.min(1, colony.stores / (workers * COLONY.comfortPerWorker));
+  // The colony feels safe with what the winter would take.
+  const comfort = Math.min(1, colony.stores / (workers * WINTER.storesPerWorker));
   const explorers = workers * (desperate + (calm - desperate) * comfort);
   if (state.ants.length < explorers && nextFloat(state.antRng) < COLONY.leaveChance) {
     colony.resting--;

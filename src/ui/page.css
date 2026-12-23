@@ -150,6 +150,7 @@ button {
   font-size: 1.3rem;
   line-height: 1.1;
   min-width: 2.4ch;
+  white-space: nowrap;
 }
 .readout.stores strong {
   min-width: 6.5ch;
@@ -306,7 +307,9 @@ button {
   border: 1px solid var(--line);
 }
 .chronicle {
-  width: 19.5rem;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   padding: 0.5rem;
 }
 .chronicle header {
@@ -321,12 +324,13 @@ button {
 .chronicle ol {
   list-style: none;
   padding: 0;
-}
-.chronicle.whole ol {
-  max-height: min(27rem, calc(100vh - 23rem));
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #e9dcb855 transparent;
+}
+.chronicle.whole ol {
+  max-height: 27rem;
 }
 .chronicle li {
   animation: appear 220ms ease-out;
@@ -347,6 +351,63 @@ button {
 }
 .loss .picture {
   color: var(--burning);
+}
+.right-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  width: 19.5rem;
+  /* As on the left: the chronicle gives way, and scrolls. */
+  max-height: calc(100vh - 13.5rem);
+}
+.forecast {
+  flex: none;
+  padding: 0.7rem 0.5rem 0.5rem;
+}
+.forecast h2 {
+  padding: 0 0.5rem 0.4rem;
+}
+.skies {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.sky {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.2rem 0.5rem 0.4rem;
+  font-size: 0.93rem;
+}
+.sky strong {
+  display: block;
+}
+.sky .holder {
+  color: var(--ash);
+  padding-top: 0.15rem;
+}
+.sky[data-sky='rain'] .holder {
+  color: #a9c8e8;
+}
+.sky[data-sky='heat'] .holder {
+  color: var(--amber);
+}
+.forecast ul {
+  list-style: none;
+  padding: 0;
+}
+.winter-line {
+  display: flex;
+  gap: 0.65rem;
+  padding: 0.5rem 0.5rem 0.2rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.93rem;
+}
+.winter-line .picture {
+  color: #cfe0f0;
+  margin-top: 0.1rem;
+}
+.winter-line small {
+  color: var(--level);
 }
 .alert {
   position: fixed;
@@ -679,6 +740,174 @@ input {
 .option:not([aria-pressed='true']):hover {
   background: #ffffff1a;
 }
+.sheet.slots {
+  width: min(31rem, 100%);
+}
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sheet .slot .choice {
+  flex: 1;
+  width: auto;
+}
+.slot .key {
+  flex: none;
+  color: var(--ash);
+}
+.slot .key.sure {
+  width: auto;
+  padding: 0 0.7rem;
+  color: var(--burning);
+  font-size: 0.87rem;
+  white-space: nowrap;
+}
+.choice.sure small {
+  color: var(--amber);
+}
+.sheet.ending {
+  width: min(62rem, 100%);
+  grid-template-columns: minmax(16rem, 27rem) 1fr;
+  gap: 1rem 2rem;
+}
+.ending h3 {
+  margin: 0 0 0.6rem;
+}
+.result {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2rem;
+}
+.result h2 {
+  margin-bottom: 0.2rem;
+}
+.score {
+  text-align: right;
+}
+.score strong {
+  display: block;
+  font-size: 2.6rem;
+  line-height: 1;
+  color: var(--straw);
+}
+.road-map {
+  position: relative;
+  border-radius: var(--small-corner);
+  border: 1px solid var(--line);
+}
+.road-map canvas {
+  position: static;
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: inherit;
+}
+.mark {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin: -0.8rem 0 0 -0.8rem;
+  border-radius: 50%;
+  background: #12170fd9;
+  border: 1px solid #ff7a5599;
+  color: var(--bone);
+}
+.mark.nest {
+  background: var(--straw);
+  border-color: var(--moss);
+  color: var(--moss);
+}
+.road-legend {
+  display: flex;
+  gap: 1.2rem;
+  list-style: none;
+  padding: 0.5rem 0 0.1rem;
+  font-size: 0.87rem;
+}
+.road-legend li::before {
+  content: '';
+  display: inline-block;
+  width: 1.1rem;
+  height: 4px;
+  margin-right: 0.45rem;
+  border-radius: 2px;
+  vertical-align: middle;
+  background: var(--road);
+}
+.road-legend .spring {
+  --road: #9ed46a;
+}
+.road-legend .summer {
+  --road: #ffcc5c;
+}
+.road-legend .autumn {
+  --road: #f0744a;
+}
+.year {
+  display: grid;
+  gap: 1.2rem;
+  align-content: start;
+}
+.losses,
+.moments {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.losses li {
+  display: grid;
+  grid-template-columns: auto 5rem 1fr 3ch;
+  align-items: center;
+  gap: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+.losses .gauge {
+  width: 100%;
+}
+.losses .gauge i {
+  background: var(--burning);
+}
+.losses strong {
+  text-align: right;
+}
+.year .note {
+  margin-top: 0.5rem;
+}
+.moments li {
+  display: flex;
+  gap: 0.65rem;
+  font-size: 0.93rem;
+}
+.moments .picture {
+  color: var(--ash);
+  margin-top: 0.1rem;
+}
+.sheet .across {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+.across .choice {
+  margin: 0;
+  width: 100%;
+}
+.winter-title {
+  position: fixed;
+  inset: auto 0 14vh;
+  text-align: center;
+  font: 400 2.6rem 'Young Serif', serif;
+  color: var(--bone);
+  text-shadow: 0 2px 18px #000000a0;
+  animation: appear 900ms ease-out;
+}
 .loading {
   position: fixed;
   inset: 0;
@@ -717,11 +946,9 @@ input {
     width: 15rem;
     max-height: calc(100vh - 18rem);
   }
-  .chronicle.whole ol {
-    max-height: min(27rem, calc(100vh - 26rem));
-  }
-  .chronicle {
+  .right-side {
     width: 15.5rem;
+    max-height: calc(100vh - 18rem);
   }
 }
 /* In a low window the answer takes the place of the list until it is closed. */
@@ -730,7 +957,16 @@ input {
     display: none;
   }
 }
+@media (max-width: 1000px) {
+  .hud .gauge {
+    display: none;
+  }
+}
 @media (max-width: 900px) {
+  .year-map {
+    max-width: 27rem;
+  }
+  .sheet.ending,
   .sheet.wide {
     grid-template-columns: 1fr;
   }

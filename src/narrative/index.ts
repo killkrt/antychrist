@@ -30,7 +30,7 @@ const days = (value: number) => (Math.floor(value) === 1 ? 'un giorno' : `${Math
 const oneDecimal = (value: number) => (Math.floor(value * 10) / 10).toFixed(1).replace('.', ',');
 
 /** One entry as a sentence. */
-export function tell({ kind, food, count, cause }: ChronicleEntry): string {
+export function tell({ kind, food, count, cause, stolen }: ChronicleEntry): string {
   const value = Math.floor(cause?.value ?? 0);
   switch (kind) {
     case 'foodFound':
@@ -70,6 +70,30 @@ export function tell({ kind, food, count, cause }: ChronicleEntry): string {
       return count === 1
         ? 'È morta una formica: il giorno prima una mosca le aveva deposto un uovo addosso.'
         : `Sono morte ${count} formiche: il giorno prima una mosca aveva deposto un uovo in ognuna.`;
+    case 'rivalScout':
+      return `Un’esploratrice rivale segue la pista verso il nido: è continua per ${value} passi.`;
+    case 'rivalLost':
+      return 'L’esploratrice rivale ha perso la pista: è tornata a casa senza sapere dove siete.';
+    case 'rivalKnows':
+      return 'L’esploratrice rivale ha trovato il nido: domani arriverà una razzia.';
+    case 'raidComing':
+      return 'La colonia rivale arriva in massa: punta dritta al nido.';
+    case 'raid': {
+      const killed = count === 0 ? 'Nessuna formica è morta' : count === 1 ? 'È morta una formica' : `Sono morte ${count} formiche`;
+      return `Razzia della colonia rivale: ${stolen === 1 ? 'rubata una scorta' : `rubate ${stolen} scorte`}. ${killed}.`;
+    }
+    case 'rainComing':
+      return 'L’aria è umida: domani pioverà.';
+    case 'rainStarted':
+      return 'Piove: tutte al nido. L’acqua lava gli odori e allaga le zone basse.';
+    case 'heatArrived':
+      return 'È arrivato il gran caldo: a metà giornata chi resta troppo al sole muore.';
+    case 'sunstroke':
+      return count === 1 ? 'Una formica è morta di caldo: era rimasta troppo a lungo al sole.' : `${count} formiche sono morte di caldo: erano rimaste troppo a lungo al sole.`;
+    case 'thaw':
+      return count === 0 ? 'È tornata la primavera: nel nido sono vive tutte.' : `È tornata la primavera. L’inverno si è portato via ${ants(count)}.`;
+    case 'frozen':
+      return 'La colonia non ha superato l’inverno.';
     case 'hunger':
       return count === 1 ? 'Un’operaia è morta di fame: le scorte non bastano.' : `${count} operaie sono morte di fame: le scorte non bastano.`;
     case 'extinct':
@@ -104,15 +128,21 @@ const REASONS: Record<PredatorKind, { reason: string; value: (cause: Cause) => s
     value: ({ value, threshold }) => `Odore ${Math.floor(value)}. Basta ${threshold}.`,
     advice: 'Copri il punto con la Repulsione, o lascia svanire l’odore. Poco Richiamo sulle piste affollate.',
   },
+  rival: {
+    reason: 'Una pista senza interruzioni porta dritta al nido.',
+    value: ({ value, threshold }) => `Pista continua per ${value} passi. Ne bastano ${threshold}.`,
+    advice: 'Spezza la pista vicino al nido con una chiazza di Repulsione. Funziona finché l’esploratrice è sulla pista, all’andata e al ritorno. Durante la razzia dimezza il furto.',
+  },
 };
 
 /** The answer to "Why?" (§5.3). `until` is when the predator made up its mind, or now if it has not yet. */
 export function explain(kind: PredatorKind, cause: Cause, until: number): Reasons {
   const { reason, value, advice } = REASONS[kind];
   const worse: string[] = [];
-  if (cause.remembered) worse.push('Qui vicino aveva già mangiato, e se lo ricorda.');
+  if (cause.remembered) worse.push(kind === 'rival' ? 'Vi hanno già derubate, e se lo ricordano.' : 'Qui vicino aveva già mangiato, e se lo ricorda.');
+  if (kind === 'rival' && cause.food === 'carcass') worse.push('L’insetto morto attira anche loro.');
   if (cause.fromPlayer >= 0.5) worse.push(`${Math.round((cause.fromPlayer / cause.value) * 100)}% di quell’odore viene dai tuoi feromoni.`);
-  return { reason, value: value(cause), since: `Teneva d’occhio il posto da ${lasting(until - cause.since)}.`, worse, advice };
+  return { reason, value: value(cause), since: `${kind === 'rival' ? 'Ne sentivano l’odore' : 'Teneva d’occhio il posto'} da ${lasting(until - cause.since)}.`, worse, advice };
 }
 
 const TICKS_PER_HOUR = TICKS_PER_DAY / 24;

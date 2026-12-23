@@ -68,7 +68,7 @@ describe('Recall moves a trail under cover within half a day', () => {
     return { loaded: steps.loadedOpen / steps.loaded, out: steps.outOpen / steps.out };
   }
 
-  const measured = seeds(12).map((seed) => {
+  const colonies = seeds(14).map((seed) => {
     const state = createGame(seed);
     const { cell, shelter } = exposedSource(state);
     atWork(state, cell);
@@ -78,11 +78,16 @@ describe('Recall moves a trail under cover within half a day', () => {
     run(state, 150);
     return { seed, before, after: exposure(state, cell, 150) };
   });
+  // Where the ants already keep under cover by themselves there is nothing to move.
+  const measured = colonies.filter(({ before }) => before.loaded > 0.2);
   const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
   it.each(measured)('ants with a load keep under cover (map $seed)', ({ before, after }) => {
-    expect(before.loaded, 'the trail was in the open').toBeGreaterThan(0.2);
     expect(after.loaded).toBeLessThan(before.loaded / 2);
+  });
+
+  it('on enough maps to say so', () => {
+    expect(measured.length).toBeGreaterThanOrEqual(10);
   });
 
   it('and so do most of those that go out for more', () => {

@@ -14,7 +14,9 @@ Same map (42), default camera. New work is compared with these.
 |---|---|---|---|
 | ![dawn](art/dawn.jpg) | ![day](art/day.jpg) | ![dusk](art/dusk.jpg) | ![night](art/night.jpg) |
 
-[Main menu](art/main.jpg) · [Icons](art/icons.jpg) · Scents by [day](art/scents-day.jpg) and [night](art/scents-night.jpg) · [Trail views](art/views.jpg) · Predators: [bird](art/predator-bird.jpg), [spider](art/predator-spider.jpg), [fly](art/predator-fly.jpg)
+[Main menu](art/main.jpg) · [Icons](art/icons.jpg) · Scents by [day](art/scents-day.jpg) and [night](art/scents-night.jpg) · [Trail views](art/views.jpg) · Predators: [bird](art/predator-bird.jpg), [spider](art/predator-spider.jpg), [fly](art/predator-fly.jpg), [rival scout](art/predator-rival.jpg), [raid](art/predator-raid.jpg)
+
+Seasons and weather (M5): [summer heat](art/season-summer-heat.jpg) · [autumn](art/season-autumn.jpg) · [winter](art/season-winter.jpg) · [rain](art/weather-rain.jpg) · [flood](art/weather-flood.jpg) · [end screen](art/ending.jpg)
 
 The first four and the main menu date from M2: the bars at the bottom and the Essence came with M3.
 
@@ -53,6 +55,7 @@ Each has a colour **and** a shape, so that none depends on colour alone.
 | Bird | Its shadow: faint and circling while it watches, sharp and dark as it comes down | A blackbird, about nine ants long, orange beak and eye ring |
 | Spider | A web that grows thread by thread through dusk | A garden spider with a pale cross; pale silk, brighter than the ground in every light; one cocoon for each ant caught, where it was caught. Ants in the web kick and twist; the caught one is lifted among the threads, and the spider goes to it and winds the silk round it |
 | Fly | It hovers over the trail, lower and lower | A hump-backed fly, larger than in nature; wings are a pale blur |
+| Rivals | A scout that comes along the trail | Ants like ours, larger and brick red with a lit red edge; a raid is a single file of them |
 
 - **The toothed ring** is the one sign shared by all: bone-white, teeth pointing inwards, never hidden. It closes in as time runs out, and ends as wide as the place in danger; for the spider, as wide as the stretch of trail to cover. No other thing on the ground has teeth.
 - **A plain ring that opens** answers the player who asked "where?": from the chronicle, "Why?" or the T key.
@@ -80,7 +83,24 @@ One lamp is both sun and moon; it goes out, moves and lights again. All values a
 
 - **Cover is shade.** Leaves that are never drawn cast broken shadows on covered cells at every hour, and plants stand there. Open ground is evenly lit. What looks exposed is exposed.
 - Moving things have soft patches as shadows, stretched away from the lamp; still things have true shadows.
-- Seasons and weather (M5) change this table and the scenery colours, never the rules above.
+- Seasons and weather change this table and the scenery colours, never the rules above.
+
+## Seasons and weather
+
+All eased values are in `src/ui/world/climate.ts`: nothing jumps, unless a game has just been opened.
+
+| | What changes |
+|---|---|
+| Spring | Deep greens, celandines in flower |
+| Summer | Moss and grass turn yellow, celandines are gone |
+| Autumn | Ferns and grass brown, more leaves on the ground as the days pass. Their colours are muted: a red leaf would look like food |
+| Winter | Snow settles on whatever looks up; scents disappear under it. Seen only at the end |
+| Rain | Grey light, streaks, rings on the ground, dark wet earth |
+| Flood | A sheet of clear water over the low ground, at the height the rules use (7% of the flooded cells still look dry, at the edges) |
+| Heat | Open ground bleached almost white. Shade keeps its colour, so what is safe can be told at a glance |
+
+- **Weather never hides ants or trails.** Rain streaks are thin and pale; water is clear.
+- **The end map** shows the three seasons in green `#9ed46a`, yellow `#ffcc5c` and orange `#f0744a`, laid over each other on a darkened map. The same colours are in `ending.ts` and `page.css`.
 
 ## Materials
 
@@ -109,7 +129,7 @@ Young Serif has old-style figures in which 0 reads as o: never use it for number
 - **Selected** is a straw background with dark content. **Hover** is a faint light wash. **Keyboard focus** is a straw outline.
 - **Motion:** 140 ms for controls, 220 ms for pages, nothing that bounces. The system setting for reduced motion is respected.
 - Menus lie over the living world, never over a flat background.
-- **Top** of the screen tells how things are, **bottom left** is what the player does, **bottom right** is how the player looks. Under the top bar, dangers stand on the left and the chronicle on the right. The middle stays free, except for the short line that announces a signal. Explanations open above their own buttons.
+- **Top** of the screen tells how things are, **bottom left** is what the player does, **bottom right** is how the player looks. Under the top bar, dangers stand on the left, the forecast and the chronicle on the right. The middle stays free, except for the short line that announces a signal. Explanations open above their own buttons.
 - Only what works is shown: no disabled buttons for features to come.
 
 ## Icons

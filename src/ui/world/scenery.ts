@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { gap, Terrain, xOf, yOf } from '../../sim/map.ts';
 import type { GameMap } from '../../sim/map.ts';
 import type { Assets, Model } from './assets.ts';
+import type { Climate } from './climate.ts';
 import { blurred, readField } from './fields.ts';
 import { around, patches } from './ground.ts';
 import type { Ground, Pond } from './ground.ts';
@@ -11,6 +12,8 @@ import type { Spot } from './scatter.ts';
 import { yieldToAnts } from './trail.ts';
 
 const LEAF_COLOURS = [0xb08a5c, 0x9a7148, 0xbf9a66, 0x8b6748, 0xa98f63, 0xc7a877, 0x7d5a40];
+/** Fallen in autumn: warm, but never as bright as food. */
+const AUTUMN_COLOURS = [0xa8783f, 0x8d5a34, 0xb08c4a, 0x7f4e34, 0x9a7440];
 const GRASS_COLOURS = [0x6f8f35, 0x86a344, 0x5a7a2b, 0x9bb055, 0x7b9a3a];
 const CRUMB_COLOURS = [0xb98d5f, 0xa3784c, 0xcaa273, 0x8f6640];
 /** How deep the block of earth is under the lowest ground. */
@@ -26,26 +29,30 @@ let ripples: THREE.DataTexture | undefined;
 let veins: THREE.CanvasTexture | undefined;
 
 /** Everything that stands still: stones, roots, water, plants, litter, the nest and the block they rest on. */
-export function buildScenery(ground: Ground, assets: Assets, seed: number, trail: THREE.Texture) {
+export function buildScenery(ground: Ground, assets: Assets, seed: number, trail: THREE.Texture, climate: Climate) {
   const { map } = ground;
   const chance = new Chance(seed);
-  const water = buildWater(ground);
+  const water = buildWater(ground, climate);
   const nest = buildNest(ground, chance);
   const group = new THREE.Group();
   group.add(
     buildStones(ground, assets, chance),
     buildRoots(ground, assets),
     buildLitter(ground, chance, trail),
-    buildGrass(ground, chance, trail),
-    buildPlants(ground, assets, chance, trail),
+    buildGrass(ground, chance, trail, climate),
+    buildPlants(ground, assets, chance, trail, climate),
     buildShade(ground, chance),
     buildBlock(ground, assets),
     water.group,
     nest.group,
+    // Last, so that the wood of a map stays where it has always been.
+    buildAutumnLeaves(ground, chance, trail, climate),
   );
   return {
     group,
     water: water.material,
+    /** The water that covers the low ground, there only while it does. */
+    flood: water.flood,
     /** The mound grows with the colony. */
     growNest: (workers: number) => nest.grow(workers),
     /** How far above the bare ground an ant walks: over litter and roots. */
@@ -193,9 +200,25 @@ function rootShape(ground: Ground, way: number[]): THREE.BufferGeometry {
 }
 
 /** Clear at the edge, dark where it is deep, with the sky between the branches mirrored on top. */
-function buildWater(ground: Ground) {
+function buildWater(ground: Ground, climate: Climate) {
+  const material = waterMaterial(ground, null);
+  const group = new THREE.Group();
+  for (const pond of ground.ponds) {
+    for (const shape of [waterSheet(ground, pond), waterSides(ground, pond)]) group.add(new THREE.Mesh(shape, material));
+  }
+  const flood = new THREE.Mesh(ground.geometry, waterMaterial(ground, climate));
+  flood.visible = false;
+  group.add(flood);
+  return { group, material, flood };
+}
+
+/** Height that the water reaches on low ground after the rain: just short of where the ground starts to rise. */
+const FLOOD = { level: 0.8, from: -1.2 };
+
+/** `flooding` makes a sheet as wide as the map, whose height follows the flood; otherwise it is the water of the ponds. */
+function waterMaterial(ground: Ground, flooding: Climate | null) {
   const material = new THREE.MeshPhysicalMaterial({
-    color: 0x1b3022,
+    color: flooding ? 0x3a3420 : 0x1b3022,
     roughness: 0.08,
     ior: 1.33,
     transparent: true,
@@ -206,13 +229,20 @@ function buildWater(ground: Ground) {
   });
   const half = (ground.map.size / 2).toFixed(1);
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = `attribute float depth;\nvarying float deep;\nvarying vec3 onMap;\n${shader.vertexShader}`.replace(
+    shader.vertexShader = `${flooding ? 'uniform float flood;' : 'attribute float depth;'}\nvarying float deep;\nvarying vec3 onMap;\n${shader.vertexShader}`.replace(
       '#include <project_vertex>',
-      '#include <project_vertex>\nonMap = (modelMatrix * vec4(transformed, 1.)).xyz;\ndeep = depth;',
+      `#include <project_vertex>\nonMap = (modelMatrix * vec4(transformed, 1.)).xyz;\n${flooding ? '' : 'deep = depth;'}`,
     );
+    if (flooding) {
+      shader.uniforms.flood = flooding.flood;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);')
+        .replace('#include <uv_vertex>', `#include <uv_vertex>\nvNormalMapUv += position.xz / ${RIPPLE_SPREAD.toFixed(1)} - uv;`)
+        .replace('#include <begin_vertex>', `vec3 transformed = position;\nfloat level = mix(${FLOOD.from.toFixed(2)}, ${FLOOD.level.toFixed(2)}, flood);\ndeep = level - position.y;\ntransformed.y = level;`);
+    }
     shader.fragmentShader = `varying float deep;\nvarying vec3 onMap;\n${NOISE}\n${MIRROR}\n${shader.fragmentShader}`
       // A pond at the edge of the map is cut like the rest of the block.
-      .replace('#include <clipping_planes_fragment>', `if (deep < 0. || max(abs(onMap.x), abs(onMap.z)) > ${half}) discard;`)
+      .replace('#include <clipping_planes_fragment>', `if (deep < 0. || max(abs(onMap.x), abs(onMap.z)) > ${half}${flooding ? ` || distance(onMap.xz, vec2(${ground.nest.x.toFixed(2)}, ${ground.nest.z.toFixed(2)})) < 3.5` : ''}) discard;`)
       // The sun would burn a white hole in the picture; the sky is reflection enough.
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= .008;')
       // The water hides the bottom by as much of it as one looks through; what it mirrors lies on top, whole.
@@ -229,11 +259,8 @@ function buildWater(ground: Ground) {
       )
       .replace('#include <premultiplied_alpha_fragment>', '');
   };
-  const group = new THREE.Group();
-  for (const pond of ground.ponds) {
-    for (const shape of [waterSheet(ground, pond), waterSides(ground, pond)]) group.add(new THREE.Mesh(shape, material));
-  }
-  return { group, material };
+  material.customProgramCacheKey = () => (flooding ? `flood ${ground.nest.x} ${ground.nest.z}` : 'pond');
+  return material;
 }
 
 /** What is above the pond, seen in the water: bright sky through gaps between dark leaves. */
@@ -340,17 +367,23 @@ function buildLitter(ground: Ground, chance: Chance, trail: THREE.Texture): THRE
       colour: chance.oneOf(LEAF_COLOURS),
     };
   });
-  const shape = leafShape((along) => 0.3 * Math.sin(Math.PI * along ** 0.8) * (1 + 0.1 * Math.sin(along * 40)), {
-    fold: 0.28,
-    steps: 7,
+  const { material, depth } = yieldToAnts(deadLeaf(), trail, map.size, false);
+  return repeat(deadLeafShape(), material, spots, { depth });
+}
+
+const deadLeafShape = () =>
+  leafShape((along) => 0.3 * Math.sin(Math.PI * along ** 0.8) * (1 + 0.1 * Math.sin(along * 40)), { fold: 0.28, steps: 7 });
+const deadLeaf = () => new THREE.MeshStandardMaterial({ map: (veins ??= leafVeins()), roughness: 0.75, side: THREE.DoubleSide, envMapIntensity: 0.6 });
+
+/** They fall where there are branches above: open ground stays open to the eye. */
+function buildAutumnLeaves(ground: Ground, chance: Chance, trail: THREE.Texture, climate: Climate): THREE.Group {
+  const { map } = ground;
+  const spots = pointsWhere(ground, chance, 4200, (cell) => map.terrain[cell] <= Terrain.grass && chance.happens(map.cover[cell] < 0.35 ? 0.05 : 0.25 + map.cover[cell] * 0.45)).map((at): Spot => {
+    at.y += chance.between(0.05, 0.2);
+    return { at, turn: chance.turn(), tilt: chance.between(-0.2, 0.15), scale: chance.between(0.9, 2.2), colour: chance.oneOf(AUTUMN_COLOURS) };
   });
-  const { material, depth } = yieldToAnts(
-    new THREE.MeshStandardMaterial({ map: (veins ??= leafVeins()), roughness: 0.75, side: THREE.DoubleSide, envMapIntensity: 0.6 }),
-    trail,
-    map.size,
-    false,
-  );
-  return repeat(shape, material, spots, { depth });
+  const { material, depth } = yieldToAnts(deadLeaf(), trail, map.size, false, climate.autumn);
+  return repeat(deadLeafShape(), material, spots, { depth });
 }
 
 /** Pale ribs on a mottled leaf; the colour comes from each leaf. */
@@ -389,7 +422,7 @@ function leafVeins(): THREE.CanvasTexture {
   return texture;
 }
 
-function buildGrass(ground: Ground, chance: Chance, trail: THREE.Texture): THREE.Group {
+function buildGrass(ground: Ground, chance: Chance, trail: THREE.Texture, climate: Climate): THREE.Group {
   const { map } = ground;
   const blade = leafShape((along) => 0.055 * (1 - along * along), { fold: 0.3, arch: 0, steps: 4 }).rotateZ(1.25);
   const position = blade.getAttribute('position');
@@ -403,14 +436,16 @@ function buildGrass(ground: Ground, chance: Chance, trail: THREE.Texture): THREE
     colour: chance.oneOf(GRASS_COLOURS),
   }));
   const { material } = yieldToAnts(new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide }), trail, map.size, false);
+  // The very same colour object: when the season changes it, the grass changes with it.
+  material.color = climate.foliage.grass;
   return repeat(blade, material, spots, { casts: false });
 }
 
 /** Plants grow where the ground is covered: a thicket seen from afar means shelter. */
-function buildPlants(ground: Ground, assets: Assets, chance: Chance, trail: THREE.Texture): THREE.Group {
+function buildPlants(ground: Ground, assets: Assets, chance: Chance, trail: THREE.Texture, climate: Climate): THREE.Group {
   const { map } = ground;
   const group = new THREE.Group();
-  const grow = (models: Model[], tries: number, minCover: number, density: number, scale: [number, number], colour: number) => {
+  const grow = (models: Model[], tries: number, minCover: number, density: number, scale: [number, number], colour: number, season: THREE.Color, grown?: THREE.IUniform<number>) => {
     const points = pointsWhere(
       ground,
       chance,
@@ -421,13 +456,14 @@ function buildPlants(ground: Ground, assets: Assets, chance: Chance, trail: THRE
       const spots = points
         .filter((_, k) => k % models.length === i)
         .map((at): Spot => ({ at, turn: chance.turn(), scale: chance.between(...scale), colour }));
-      const { material, depth } = yieldToAnts(model.material.clone(), trail, map.size, true);
+      const { material, depth } = yieldToAnts(model.material.clone(), trail, map.size, true, grown);
+      material.color = season;
       group.add(repeat(model.geometry, material, spots, { depth }));
     });
   };
-  grow(assets.sorrels, 1000, 0.45, 0.33, [50, 85], 0xffffff);
-  grow(assets.ferns, 300, 0.62, 0.32, [8, 13], 0xdfe8d8);
-  grow(assets.celandines, 320, 0.55, 0.26, [18, 30], 0xe6ecdc);
+  grow(assets.sorrels, 1000, 0.45, 0.33, [50, 85], 0xffffff, climate.foliage.sorrel);
+  grow(assets.ferns, 300, 0.62, 0.32, [8, 13], 0xdfe8d8, climate.foliage.fern);
+  grow(assets.celandines, 320, 0.55, 0.26, [18, 30], 0xe6ecdc, climate.foliage.sorrel, climate.bloom);
   return group;
 }
 

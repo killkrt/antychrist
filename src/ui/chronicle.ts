@@ -1,6 +1,6 @@
 import { tell } from '../narrative/index.ts';
 import type { ChronicleEntry, EventKind } from '../sim/chronicle.ts';
-import { momentAt } from '../sim/clock.ts';
+import { isYearOver, momentAt } from '../sim/clock.ts';
 import type { GameState } from '../sim/game.ts';
 import type { PredatorKind } from '../sim/predators/predator.ts';
 import { button, element, picture, setText } from './dom.ts';
@@ -15,12 +15,28 @@ const PREDATOR_OF: Partial<Record<EventKind, PredatorKind>> = {
   birdShadow: 'bird', birdStruck: 'bird', birdMissed: 'bird',
   webWeaving: 'spider', webReady: 'spider', webCaught: 'spider', webGivenUp: 'spider', webLeft: 'spider',
   flyHovering: 'fly', flyLanded: 'fly', flyGaveUp: 'fly', fliesArrived: 'fly', infectedDied: 'fly',
+  rivalScout: 'rival', rivalLost: 'rival', rivalKnows: 'rival', raidComing: 'rival', raid: 'rival',
 };
 /** The ones that cost ants. */
-const LOSSES: ReadonlySet<EventKind> = new Set(['birdStruck', 'webCaught', 'infectedDied', 'hunger', 'extinct']);
+const LOSSES: ReadonlySet<EventKind> = new Set(['birdStruck', 'webCaught', 'infectedDied', 'raidComing', 'raid', 'sunstroke', 'hunger', 'extinct', 'frozen']);
+
+const ICON_OF: Partial<Record<EventKind, IconName>> = {
+  rainComing: 'forecast', rainStarted: 'rain', heatArrived: 'heat', sunstroke: 'heat', hunger: 'stores', thaw: 'spring', frozen: 'winter',
+};
+
+export function iconOf(entry: ChronicleEntry): IconName {
+  return predatorOf(entry) ?? entry.food ?? ICON_OF[entry.kind] ?? 'workers';
+}
 
 export function predatorOf({ kind }: ChronicleEntry): PredatorKind | null {
   return PREDATOR_OF[kind] ?? null;
+}
+
+export function whenOf(entry: ChronicleEntry): string {
+  if (isYearOver(entry.tick)) return STRINGS.seasons.winter;
+  const { day, phase, phaseProgress } = momentAt(entry.tick);
+  // «Giorno 4, giorno» would read badly.
+  return TEXTS.when(day, phase !== 'day' ? STRINGS.phases[phase] : phaseProgress < 0.5 ? TEXTS.morning : TEXTS.afternoon);
 }
 
 /** What has happened, newest first; an entry takes the view to its place (CONCEPT §8, §9). */
@@ -50,15 +66,11 @@ export function createChronicle(choose: (entry: ChronicleEntry) => void) {
   }
 
   function lineFor(entry: ChronicleEntry) {
-    const { day, phase, phaseProgress } = momentAt(entry.tick);
-    // «Giorno 4, giorno» would read badly.
-    const hour = phase !== 'day' ? STRINGS.phases[phase] : phaseProgress < 0.5 ? TEXTS.morning : TEXTS.afternoon;
     const text = element('span');
-    const icon: IconName = predatorOf(entry) ?? entry.food ?? (entry.kind === 'hunger' ? 'stores' : 'workers');
     const made = button('entry', () => {
       choose(entry);
       made.blur();
-    }, picture(icon, 22), element('span', '', element('small', '', TEXTS.when(day, hour)), text));
+    }, picture(iconOf(entry), 22), element('span', '', element('small', '', whenOf(entry)), text));
     return { root: element('li', '', made), text, entry };
   }
 

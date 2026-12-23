@@ -2,18 +2,23 @@ import * as THREE from 'three';
 import { workersOf } from '../../sim/colony.ts';
 import type { GameState } from '../../sim/game.ts';
 import type { Measure } from '../../sim/trace.ts';
+import { isOpen } from '../../sim/map.ts';
 import { MAP } from '../../sim/tuning.ts';
 import { createAntsView } from './ants.ts';
 import { loadAssets } from './assets.ts';
 import type { Assets } from './assets.ts';
 import { createCamera } from './camera.ts';
+import { createClimate, snowOn } from './climate.ts';
+import type { Climate } from './climate.ts';
 import { createCursor } from './cursor.ts';
 import type { BrushMark } from './cursor.ts';
 import { createDaylight } from './daylight.ts';
 import type { Daylight } from './daylight.ts';
+import { createFalling } from './falling.ts';
 import { createFoodView } from './food.ts';
+import { blurred, fieldTexture } from './fields.ts';
 import { createGround } from './ground.ts';
-import { paintGround } from './groundPaint.ts';
+import { NOISE, paintGround } from './groundPaint.ts';
 import { createLens } from './lens.ts';
 import { createPredatorsView } from './predators.ts';
 import { release } from './release.ts';
@@ -41,7 +46,8 @@ export async function createStage(canvas: HTMLCanvasElement) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const assets = await loadAssets();
   const scene = new THREE.Scene();
-  const light = createDaylight(renderer, scene, MAP.size);
+  const climate = createClimate();
+  const light = createDaylight(renderer, scene, MAP.size, climate);
   scene.background = light.backdrop;
   const lens = createLens(renderer, light);
   const view = createCamera(canvas, MAP.size);
@@ -89,7 +95,8 @@ export async function createStage(canvas: HTMLCanvasElement) {
     },
     show(state: GameState): void {
       if (world) world.leave(scene);
-      world = createWorld(renderer, scene, state, assets, light);
+      climate.update(state, 0, true);
+      world = createWorld(renderer, scene, state, assets, light, climate);
       view.goHome(world.home);
       light.refreshShadows();
     },
@@ -125,6 +132,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
     draw(state: GameState, fraction: number, seconds: number): void {
       if (!world) return;
       keepPace(seconds * 1000);
+      climate.update(state, seconds);
       light.update(state.tick + fraction);
       if (world.update(state, fraction, seconds)) light.refreshShadows();
       view.update(seconds);
@@ -147,29 +155,33 @@ interface World {
   leave(scene: THREE.Scene): void;
 }
 
-function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: GameState, assets: Assets, light: Daylight): World {
+function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: GameState, assets: Assets, light: Daylight, climate: Climate): World {
   const ground = createGround(state.map);
   const paint = paintGround(renderer, ground, assets);
+  const openness = fieldTexture([blurred(Float32Array.from(state.map.cover, (_, cell) => Number(isOpen(state.map, cell))), state.map.size, 1)], state.map.size);
   const earth = new THREE.MeshStandardMaterial({ map: paint.colour, normalMap: paint.relief, roughness: 0.93, envMapIntensity: 0.6 });
   earth.onBeforeCompile = (shader) => {
     // Wet banks shine a little.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',
-      '#include <roughnessmap_fragment>\nroughnessFactor *= mix(.45, 1., texture2D(map, vMapUv).a);',
+      '#include <roughnessmap_fragment>\nroughnessFactor *= mix(.45, 1., texture2D(map, vMapUv).a) * mix(1., .5, wet);',
     );
+    weatherGround(shader, climate, state.map.size, openness);
   };
   const surface = new THREE.Mesh(ground.geometry, earth);
   surface.receiveShadow = true;
-  const trail = createTrailView(state, ground, light.night);
-  const scenery = buildScenery(ground, assets, state.seed, trail.texture);
+  const trail = createTrailView(state, ground, light.night, climate.snow);
+  const scenery = buildScenery(ground, assets, state.seed, trail.texture, climate);
+  snowOn(scenery.group, climate);
   const food = createFoodView(ground);
   const ants = createAntsView(ground, scenery.footing, light);
-  const scents = createScentsView(state, ground, light.night);
+  const scents = createScentsView(state, ground, light.night, climate.snow);
   const measures = createMeasuresView(state, ground);
   const cursor = createCursor(ground);
-  const predators = createPredatorsView(ground, light, ants.placeOf);
+  const predators = createPredatorsView(ground, light, ants.placeOf, scenery.footing);
+  const falling = createFalling(ground, climate, light.night);
   const group = new THREE.Group();
-  group.add(surface, trail.mesh, measures.mesh, scents.mesh, cursor.mesh, scenery.group, predators.group, food.group, ...ants.meshes);
+  group.add(surface, trail.mesh, measures.mesh, scents.mesh, cursor.mesh, scenery.group, predators.group, falling.group, food.group, ...ants.meshes);
   scene.add(group);
   let shownTick = -1;
   let shownActions = -1;
@@ -215,6 +227,8 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
           shadowsChanged = true;
         }
       }
+      falling.update();
+      scenery.flood.visible = climate.flood.value > 0.02;
       const drift = seconds * 0.012;
       scenery.water.normalMap!.offset.x += drift;
       scenery.water.normalMap!.offset.y += drift * 0.6;
@@ -231,10 +245,47 @@ function createWorld(renderer: THREE.WebGLRenderer, scene: THREE.Scene, state: G
       from.remove(group);
       release(group);
       paint.dispose();
+      openness.dispose();
       trail.dispose();
       scents.dispose();
       measures.dispose();
       predators.dispose();
     },
   };
+}
+
+/** Season and weather on the ground: wet and dotted with drops, bleached where the sun burns, faded, or under snow. */
+function weatherGround(shader: { uniforms: Record<string, THREE.IUniform>; fragmentShader: string }, climate: Climate, size: number, openness: THREE.Texture): void {
+  const { wet, rain, heat, snow, dryness, autumn, time } = climate;
+  Object.assign(shader.uniforms, { wet, rain, heat, snow, dryness, autumn, time, openness: { value: openness } });
+  shader.fragmentShader = `uniform float wet, rain, heat, snow, dryness, autumn, time; uniform sampler2D openness;\n${NOISE}\n${shader.fragmentShader}`
+    .replace(
+      '#include <map_fragment>',
+      /* glsl */ `#include <map_fragment>
+      vec2 onGround = vMapUv * ${size.toFixed(1)};
+      vec3 lit = diffuseColor.rgb;
+      // Moss and grass yellow in summer and turn brown in autumn.
+      float green = smoothstep(.0, .06, lit.g - max(lit.r, lit.b) * .96);
+      float grey = dot(lit, vec3(.3, .6, .1));
+      lit = mix(lit, grey * vec3(1.5, 1.12, .55), green * dryness * .5);
+      lit = mix(lit, grey * vec3(1.55, .92, .5), green * autumn * .45);
+      lit *= mix(1., .58, wet);
+      float open = texture2D(openness, vMapUv).r;
+      lit = mix(lit, grey * vec3(1.75, 1.5, 1.08) + .035, heat * open * .62);
+      float cover = smoothstep(.0, .22, snow * 1.25 - fbm(onGround * .8) * .62 - .1 * noise(onGround * 5.));
+      lit = mix(lit, vec3(.82, .88, .97), cover);
+      diffuseColor.rgb = lit;`,
+    )
+    .replace(
+      '#include <emissivemap_fragment>',
+      /* glsl */ `#include <emissivemap_fragment>
+      if (rain > .01) {
+        // Each square of ground gets a drop now and then: a ring that opens and is gone.
+        vec2 square = floor(onGround * .9);
+        float beat = time * 1.7 + hash(square) * 7.;
+        vec2 middle = vec2(hash(square + floor(beat) * 3.1), hash(square + 9. + floor(beat) * 5.3)) * .5 + .25;
+        float away = distance(fract(onGround * .9), middle), open = fract(beat) * .26;
+        totalEmissiveRadiance += vec3(.32, .38, .44) * rain * smoothstep(.035, .0, abs(away - open)) * (1. - fract(beat)) * step(.45, hash(square + floor(beat)));
+      }`,
+    );
 }

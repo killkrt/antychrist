@@ -1,3 +1,4 @@
+import { momentAt } from './clock.ts';
 import { smelledFood, sourceWithinReach, takeLoad } from './food.ts';
 import type { FoodKind } from './food.ts';
 import type { GameState } from './game.ts';
@@ -7,7 +8,8 @@ import { gripOn } from './predators/grip.ts';
 import { intBetween, nextFloat } from './rng.ts';
 import { layTrail } from './scents.ts';
 import { isCovered, smelledTrail } from './trace.ts';
-import { ANT, PHEROMONE, TRAIL } from './tuning.ts';
+import { ANT, PHEROMONE, TRAIL, WEATHER } from './tuning.ts';
+import { isFlooded, isRaining, isSunny } from './weather.ts';
 
 /** An ant outside the nest. Inside, workers are only a number (see colony.ts). */
 export interface Ant {
@@ -31,6 +33,8 @@ export interface Ant {
   patience: number;
   /** Ticks since it left the nest. */
   age: number;
+  /** Ticks of full sun it still feels. */
+  sun: number;
 }
 
 export function sendAnt(state: GameState, scout: boolean): void {
@@ -49,20 +53,27 @@ export function sendAnt(state: GameState, scout: boolean): void {
     richness: 0,
     patience: intBetween(state.antRng, ANT.patience),
     age: 0,
+    sun: 0,
   });
 }
 
 /** Moves every ant for one tick and returns those that have just come home. */
 export function moveAnts(state: GameState): Ant[] {
   const arrived: Ant[] = [];
+  const raining = isRaining(state);
+  const { season } = momentAt(state.tick);
   for (const ant of state.ants) {
     ant.age++;
+    if (isSunny(state, ant.cell)) ant.sun++;
+    else if (ant.sun > 0) ant.sun = Math.max(0, ant.sun - WEATHER.coolsBy);
     const grip = gripOn(state, ant);
     if (grip === 'firm') continue;
     if (ant.goal !== 'flee' && isAlarmed(state, ant.cell)) takeFright(ant);
     if (ant.goal !== 'flee' && grip) continue;
     ant.left -= ant.goal === 'flee' ? ANT.pace * PHEROMONE.fleePace : ANT.pace;
     if (ant.left > 0) continue;
+    // Nobody goes on searching in the rain, or once the sun is too much.
+    if (ant.goal === 'search' && (raining || ant.sun >= WEATHER.tiringSun)) ant.goal = 'home';
     if (ant.goal === 'search') lookAround(state, ant);
     // Checked after looking around: an ant can give up right on the entrance.
     if (ant.goal !== 'search' && ant.cell === state.map.nest) {
@@ -70,7 +81,10 @@ export function moveAnts(state: GameState): Ant[] {
       continue;
     }
     if (ant.goal !== 'search') {
-      if (ant.load) layTrail(state.scents, ant.cell, TRAIL.deposit * ant.richness);
+      if (ant.load) {
+        layTrail(state.scents, ant.cell, TRAIL.deposit * ant.richness);
+        state.scents.roads[season][ant.cell]++;
+      }
       step(state, ant, homewardLiking);
     } else {
       const food = smelledFood(state, ant.cell);
@@ -110,7 +124,8 @@ function lookAround(state: GameState, ant: Ant): void {
 type Liking = (state: GameState, ant: Ant, next: number, cost: number, heading: number) => number;
 
 const aimlessLiking: Liking = (state, ant, next, _cost, heading) => {
-  const liking = isShunned(state, next) ? PHEROMONE.repelledLiking : 1;
+  let liking = isShunned(state, next) ? PHEROMONE.repelledLiking : 1;
+  if (isFlooded(state, next)) liking *= WEATHER.wadingLiking;
   // Out of the nest every way is as good as another, so the scent alone decides.
   if (ant.from === state.map.nest && ant.cell === state.map.nest) return liking;
   const turn = Math.abs(heading - ant.heading);
@@ -127,7 +142,7 @@ function isShunned(state: GameState, cell: number): boolean {
  */
 const searchLiking: Liking = (state, ant, next, cost, heading) => {
   const wandering = aimlessLiking(state, ant, next, cost, heading);
-  if (isShunned(state, next)) return wandering;
+  if (isShunned(state, next) || isFlooded(state, next)) return wandering;
   const scent = (ant.scout ? 0 : state.scents.trail[next]) + luringRecall(state, ant, next);
   if (scent === 0) return wandering;
   const { wayHome } = state.influence;

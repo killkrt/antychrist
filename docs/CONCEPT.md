@@ -35,7 +35,7 @@ Ogni scelta di sviluppo va verificata contro questi cinque punti. Se una feature
 ### 4.1 Tempo
 
 - La simulazione avanza a passi fissi (tick). 1 giornata = 600 tick.
-- Fasi della giornata: alba (60 tick), giorno (300), crepuscolo (60), notte (180).
+- Fasi della giornata: alba (60 tick), giorno (300), crepuscolo (60), notte (180). In estate il giorno si allunga (360) e in autunno si accorcia (230), a spese della notte.
 - 1 stagione = 12 giornate. 1 partita = 3 stagioni = 36 giornate, più la risoluzione dell'inverno.
 - Velocità: pausa, 1× (10 tick al secondo, una giornata al minuto), 3×, 10×.
 - Pausa automatica (disattivabile) su: un predatore che si insedia, un esploratore rivale che aggancia una pista, pioggia in arrivo, scorte sotto la soglia di fame.
@@ -177,9 +177,9 @@ La colonia rivale è la scadenza che impedisce di rintanarsi: una pista continua
 
 **Andamento.** La primavera insegna la pista e l'uccello. L'estate aggiunge caldo, mosche e rivali, con le fonti più ricche e più contese. L'autunno toglie cibo e aumenta la pioggia.
 
-**Inverno.** Alla fine della giornata 36 la colonia si chiude nel nido. Servono 2 unità di scorte per ogni operaia viva. Chi non è coperto dalle scorte muore.
+**Inverno.** Alla fine della giornata 36 la colonia si chiude nel nido. Servono 2 unità di scorte per ogni operaia viva. Chi non è coperto dalle scorte muore. Se se ne salvano meno di 20, sono troppo poche per tenere al caldo la regina e la colonia muore. Quante se ne salverebbero con le scorte di adesso, e quante ne servono, è sempre scritto nella previsione.
 
-**Fine partita.** Vittoria se a primavera resta una colonia viva; il punteggio è il numero di operaie che arrivano al disgelo. Sconfitta se la colonia si estingue prima o durante l'inverno. In entrambi i casi la schermata finale mostra la mappa con tutte le piste dell'anno sovrapposte, il conto delle perdite per predatore e i momenti chiave della cronaca.
+**Fine partita.** Vittoria se a primavera resta una colonia viva; il punteggio è il numero di operaie che arrivano al disgelo. Sconfitta se la colonia si estingue prima dell'inverno o non lo supera. In entrambi i casi la schermata finale mostra la mappa con tutte le piste dell'anno sovrapposte, il conto delle perdite per predatore e i momenti chiave della cronaca.
 
 ## 8. Cronaca
 
@@ -192,7 +192,7 @@ Le frasi sono generate da template, in un modulo separato dalla simulazione.
 ## 9. Interfaccia
 
 - **Mappa** al centro: terreno, formiche, fonti di cibo, predatori e i loro segnali. Mondo 3D tipo diorama visto con camera inclinata, stile moderno e illuminazione curata (vedi "Decisioni prese").
-- **Menu**: menu principale, pausa e impostazioni, con icone disegnate apposta per il gioco.
+- **Menu**: menu principale, pausa, impostazioni, quattro posti per salvare e caricare (più la partita in corso, che si salva da sola), con icone disegnate apposta per il gioco.
 - **Barra superiore**: giornata, fase e stagione, velocità, Essenza, operaie, covata, scorte a confronto con il fabbisogno per l'inverno.
 - **Pennelli**: Richiamo, Repulsione, Allarme, gomma per i propri feromoni, dimensione del pennello.
 - **Viste**: Densità, Età, Intensità, attivabili una alla volta o insieme.
@@ -280,3 +280,5 @@ Scelte fatte in assenza di indicazioni, tutte modificabili:
 - Quattro predatori nel prototipo, uno per grandezza della traccia più la colonia rivale come scadenza.
 - La Repulsione copre l'odore per tutti, formiche comprese: una sola regola invece di due, e spezzare la traccia ha sempre un costo.
 - I feromoni del giocatore contano come Intensità: anche gli interventi lasciano traccia.
+- L'inverno chiede un gruppo minimo di 20 operaie: senza, anche una colonia ridotta a una sola formica avrebbe vinto. *(23 dicembre 2026, scelta del proprietario)*
+- Servono circa quattro operaie per accudire ogni larva: una colonia che ha perso molte formiche si riprende lentamente. *(23 dicembre 2026)*

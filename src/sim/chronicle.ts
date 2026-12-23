@@ -22,8 +22,19 @@ export type EventKind =
   | 'flyGaveUp'
   | 'fliesArrived'
   | 'infectedDied'
+  | 'rivalScout'
+  | 'rivalLost'
+  | 'rivalKnows'
+  | 'raidComing'
+  | 'raid'
+  | 'rainComing'
+  | 'rainStarted'
+  | 'heatArrived'
+  | 'sunstroke'
   | 'hunger'
-  | 'extinct';
+  | 'extinct'
+  | 'thaw'
+  | 'frozen';
 
 export interface ChronicleEntry {
   id: number;
@@ -35,6 +46,8 @@ export interface ChronicleEntry {
   food: FoodKind | null;
   /** Ants lost, or parasitised for a fly that has landed. */
   count: number;
+  /** Stores carried off by a raid. */
+  stolen: number;
   /** The entry of the predator behind this one, for losses that come later. */
   origin: number | null;
 }
@@ -48,6 +61,7 @@ export function record(state: GameState, kind: EventKind, facts: Partial<Omit<Ch
     cause: null,
     food: null,
     count: 0,
+    stolen: 0,
     origin: null,
     ...facts,
   };

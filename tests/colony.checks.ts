@@ -6,7 +6,7 @@ import { advance, createGame } from '../src/sim/game.ts';
 import type { GameState } from '../src/sim/game.ts';
 import { findImpossible } from '../src/sim/invariants.ts';
 import { gap } from '../src/sim/map.ts';
-import { ANT } from '../src/sim/tuning.ts';
+import { ANT, COLONY } from '../src/sim/tuning.ts';
 import { CLEAR_TRAIL, highestAround, joinedToNest } from './measure.ts';
 
 const DAYS = 6;
@@ -119,7 +119,10 @@ export function checkColonies(firstSeed: number): void {
       // The longest search plus the walk home from the far corners of a map.
       expect(oldestAnt, 'every ant comes home').toBeLessThan(ANT.patience[1] + 400);
       expect(mostVisits, 'times one ant crosses one cell').toBeLessThanOrEqual(20);
-      expect(workersOf(state), 'the colony grows').toBeGreaterThan(40);
+      // What the predators take afterwards is the business of the balance (balance.checks.ts), not of the colony.
+      const eaten = Object.values(state.colony.losses).reduce((sum, count) => sum + count, 0) - state.colony.losses.hunger;
+      expect(workersOf(state) + eaten, 'the colony raises new workers').toBeGreaterThan(COLONY.startWorkers);
+      expect(state.colony.losses.hunger, 'and feeds them').toBe(0);
     });
   });
 }

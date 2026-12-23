@@ -4,12 +4,14 @@ import type { GameState } from '../../sim/game.ts';
 import { bird as birdRules } from '../../sim/predators/bird.ts';
 import { keenest } from '../../sim/predators/index.ts';
 import type { Visit } from '../../sim/predators/predator.ts';
+import { whereabouts } from '../../sim/predators/rival.ts';
 import { PREDATORS } from '../../sim/tuning.ts';
 import { shadowMaterial } from './ants.ts';
 import type { Daylight } from './daylight.ts';
 import type { Ground } from './ground.ts';
 import { birdShadowTexture, buildBird, buildFly, buildSpider, webPoint, webShape } from './predatorModels.ts';
 import { release } from './release.ts';
+import { createRivalsView } from './rivals.ts';
 import { scatter } from './scatter.ts';
 import { onWeb, WEB, webTurn } from './web.ts';
 
@@ -29,13 +31,14 @@ const WINDING = 40;
 type AntAt = (id: number) => { x: number; z: number } | undefined;
 
 /** Birds, webs, spiders and flies, with the signals they give before they act. */
-export function createPredatorsView(ground: Ground, light: Daylight, antAt: AntAt) {
+export function createPredatorsView(ground: Ground, light: Daylight, antAt: AntAt, footing: (x: number, z: number) => number) {
   const group = new THREE.Group();
+  const rivals = createRivalsView(ground, footing, light);
   const birds = createBirdView(ground);
   const rings = createRings(ground);
   const webs = new Map<number, ReturnType<typeof createWeb>>();
   const flies = createFlyView(ground, light);
-  group.add(birds.group, rings.group, flies.group);
+  group.add(birds.group, rings.group, flies.group, rivals.group);
 
   return {
     group,
@@ -45,6 +48,7 @@ export function createPredatorsView(ground: Ground, light: Daylight, antAt: AntA
       const now = state.tick + fraction;
       birds.update(state, now, seconds);
       flies.update(state, now);
+      rivals.update(state, now, seconds);
       rings.update(state, now, seconds);
       const { visits } = state.predators.spider;
       for (const visit of visits) {
@@ -208,6 +212,11 @@ function createRings(ground: Ground) {
   const flash = createRing(ground, false);
   group.add(flash.mesh);
   let flashLeft = 0;
+  const placeAlong = (road: readonly number[], along: number) => {
+    const i = Math.floor(along);
+    const at = ground.place(road[i]);
+    return i < road.length - 1 ? at.lerp(ground.place(road[i + 1]), along - i) : at;
+  };
   let flashCell = 0;
   return {
     group,
@@ -233,6 +242,15 @@ function createRings(ground: Ground) {
           made[next++].show(ground.place(visit.cell), (radius + 0.5) * lerp(2.1, 1, smoothstep(done, 0, 1)), visit.stage === 'action' ? 0.55 : lerp(0.75, 1, beat));
         }
       }
+      const [visit] = state.predators.rival.visits;
+      const danger = visit && dangerOf(visit, now, state.map.nest);
+      if (danger) {
+        if (next === made.length) {
+          made.push(createRing(ground, true));
+          group.add(made[next].mesh);
+        }
+        made[next++].show(placeAlong(danger.road, danger.along), danger.radius, 0.75 + 0.25 * Math.sin(now * 0.9));
+      }
       for (let i = next; i < made.length; i++) made[i].mesh.visible = false;
       if (flashLeft > 0) {
         flashLeft -= seconds / 1.6;
@@ -240,6 +258,13 @@ function createRings(ground: Ground) {
       } else flash.mesh.visible = false;
     },
   };
+}
+
+/** With rivals about, the ring follows the scout, then marks the nest they are coming for. */
+function dangerOf({ raid }: Visit, now: number, nest: number): { road: readonly number[]; along: number; radius: number } | null {
+  if (!raid || raid.leg === 'lost' || raid.leg === 'rest' || raid.leg === 'leaving') return null;
+  if (raid.leg === 'marching') return { road: [nest], along: 0, radius: 4 };
+  return { road: raid.road, along: whereabouts(raid, now), radius: 2.4 };
 }
 
 function createRing(ground: Ground, toothed: boolean) {

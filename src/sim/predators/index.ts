@@ -5,13 +5,15 @@ import type { GameState } from '../game.ts';
 import { gap } from '../map.ts';
 import type { GameMap } from '../map.ts';
 import { smelledTrail } from '../trace.ts';
-import { ANT, TRACE } from '../tuning.ts';
+import { ANT } from '../tuning.ts';
+import { isRaining } from '../weather.ts';
 import { bird } from './bird.ts';
 import { fly } from './fly.ts';
 import type { Cause, Mind, Predator, PredatorKind, Visit } from './predator.ts';
+import { rival } from './rival.ts';
 import { spider } from './spider.ts';
 
-export const PREDATOR_LIST: Readonly<Record<PredatorKind, Predator>> = { bird, spider, fly };
+export const PREDATOR_LIST: Readonly<Record<PredatorKind, Predator>> = { bird, spider, fly, rival };
 export const PREDATOR_KINDS = Object.keys(PREDATOR_LIST) as PredatorKind[];
 
 /** A place far past the threshold is noticed sooner, but never more than this many times. */
@@ -26,7 +28,7 @@ export function createMinds(map: GameMap): Record<PredatorKind, Mind> {
     const places = predator.places(map);
     return { attention: new Float32Array(places), since: new Int32Array(places).fill(-1), visits: [], memory: [], restUntil: 0 };
   };
-  return { bird: mind(bird), spider: mind(spider), fly: mind(fly) };
+  return { bird: mind(bird), spider: mind(spider), fly: mind(fly), rival: mind(rival) };
 }
 
 /** One tick for all the predators. */
@@ -48,18 +50,17 @@ export function isInSeason(kind: PredatorKind, tick: number): boolean {
 }
 
 /** Attention grows where the measure is past the threshold, and fades slowly elsewhere. Null when it is not looking. */
-function lookAround(state: GameState, { habits, measure, cellOf, sense }: Predator, mind: Mind): ArrayLike<number> | null {
+function lookAround(state: GameState, { habits, threshold, cellOf, sense, haste: ownHaste }: Predator, mind: Mind): Float32Array | null {
   const now = momentAt(state.tick);
-  const looking = now.day >= habits.fromDay && habits.seasons.includes(now.season) && habits.looks.includes(now.phase);
+  const looking = now.day >= habits.fromDay && habits.seasons.includes(now.season) && habits.looks.includes(now.phase) && !(habits.hidesFromRain && isRaining(state));
   const sensed = looking ? sense(state) : null;
-  const threshold = TRACE.thresholds[measure];
   const { attention, since } = mind;
   const lost = habits.everyTicks / habits.forgetTicks;
   for (let place = 0; place < attention.length; place++) {
     const value = sensed ? sensed[place] : 0;
     if (value >= threshold) {
       if (attention[place] === 0) since[place] = state.tick;
-      const haste = Math.min(MOST_HASTE, value / threshold) * (remembers(state, mind, habits.memoryReach, cellOf(state.map, place)) ? MEMORY_HASTE : 1);
+      const haste = Math.min(MOST_HASTE, value / threshold) * (remembers(state, mind, habits.memoryReach, cellOf(state.map, place)) ? MEMORY_HASTE : 1) * (ownHaste?.(state, place) ?? 1);
       attention[place] = Math.min(1, attention[place] + (haste * habits.everyTicks) / habits.noticeTicks);
     } else if (attention[place] > 0) {
       attention[place] = Math.max(0, attention[place] - lost);
@@ -74,19 +75,19 @@ function remembers({ map }: GameState, { memory }: Mind, reach: number, cell: nu
 }
 
 /** Comes where its attention is full, if it is free to: the place with the highest measure wins. */
-function come(state: GameState, predator: Predator, mind: Mind, sensed: ArrayLike<number>): void {
+function come(state: GameState, predator: Predator, mind: Mind, sensed: Float32Array): void {
   const { habits, kind } = predator;
   if (state.tick < mind.restUntil || mind.visits.length >= habits.atOnce || !habits.comes.includes(momentAt(state.tick).phase)) return;
   let chosen = -1;
   for (let place = 0; place < sensed.length; place++) {
     // The threshold still has to hold now: attention alone lags behind.
-    if (mind.attention[place] < 1 || sensed[place] < TRACE.thresholds[predator.measure]) continue;
+    if (mind.attention[place] < 1 || sensed[place] < predator.threshold) continue;
     if (chosen < 0 || sensed[place] > sensed[chosen]) chosen = place;
   }
   if (chosen < 0) return;
   const cause = causeAt(state, kind, chosen, sensed[chosen]);
   const entry = record(state, SIGNALS[kind], { cell: cause.cell, cause, food: cause.food });
-  mind.visits.push({
+  const visit: Visit = {
     id: entry.id,
     cell: cause.cell,
     stage: 'signal',
@@ -100,19 +101,22 @@ function come(state: GameState, predator: Predator, mind: Mind, sensed: ArrayLik
     inside: [],
     passes: 0,
     held: [],
-  });
+    raid: null,
+  };
+  predator.setOut?.(state, visit);
+  mind.visits.push(visit);
   mind.attention[chosen] = 0;
   mind.since[chosen] = -1;
   mind.restUntil = state.tick + habits.signalTicks + habits.restTicks;
 }
 
-const SIGNALS = { bird: 'birdShadow', spider: 'webWeaving', fly: 'flyHovering' } as const;
-const ACTIONS = { bird: 'birdStruck', spider: 'webReady', fly: 'flyLanded' } as const;
-const GIVEN_UP = { bird: 'birdMissed', spider: 'webGivenUp', fly: 'flyGaveUp' } as const;
+const SIGNALS = { bird: 'birdShadow', spider: 'webWeaving', fly: 'flyHovering', rival: 'rivalScout' } as const;
+const ACTIONS = { bird: 'birdStruck', spider: 'webReady', fly: 'flyLanded', rival: 'raidComing' } as const;
+const GIVEN_UP = { bird: 'birdMissed', spider: 'webGivenUp', fly: 'flyGaveUp', rival: 'rivalLost' } as const;
 
 function carryOn(state: GameState, predator: Predator, mind: Mind, visit: Visit): void {
   const { kind, habits } = predator;
-  const entry = entryOf(state, visit.entry);
+  let entry = entryOf(state, visit.entry);
   if (visit.stage === 'signal') {
     if (!predator.stillWorth(state, visit)) {
       entry.kind = GIVEN_UP[kind];
@@ -121,9 +125,11 @@ function carryOn(state: GameState, predator: Predator, mind: Mind, visit: Visit)
       leave(state, predator, mind, visit);
       return;
     }
-    if (state.tick - visit.tick < habits.signalTicks) return;
+    if (predator.ready ? !predator.ready(state, visit) : state.tick - visit.tick < habits.signalTicks) return;
     visit.stage = 'action';
     visit.actedTick = visit.lastWorthTick = state.tick;
+    // A raid comes a day after its scout: it is a story of its own.
+    if (kind === 'rival') visit.entry = (entry = record(state, 'raidComing', { cause: visit.cause, food: visit.cause.food, origin: entry.id })).id;
     entry.kind = ACTIONS[kind];
   }
   const stays = predator.act(state, visit);
@@ -140,14 +146,14 @@ function leave(state: GameState, { kind, habits }: Predator, mind: Mind, visit: 
 
 /** What draws a predator to a place right now. */
 export function causeAt(state: GameState, kind: PredatorKind, place: number, value: number): Cause {
-  const { measure, habits, aim } = PREDATOR_LIST[kind];
+  const { measure, threshold, habits, aim } = PREDATOR_LIST[kind];
   const mind = state.predators[kind];
   const cell = aim(state, place);
   return {
     measure,
     cell,
     value,
-    threshold: TRACE.thresholds[measure],
+    threshold,
     since: mind.since[place] < 0 ? state.tick : mind.since[place],
     food: carriedAround(state, cell),
     remembered: remembers(state, mind, habits.memoryReach, cell),

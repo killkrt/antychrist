@@ -31,6 +31,9 @@ export function findImpossible(state: GameState): string[] {
     if (attention.some((level) => !(level >= 0 && level <= 1))) problems.push(`the attention of the ${kind} is out of range`);
     for (const { cell } of visits) if (!isPassable(state.map, cell)) problems.push(`the ${kind} is on cell ${cell}`);
   }
+  for (const { raid } of state.predators.rival.visits) {
+    if (raid!.road.some((cell) => !isPassable(state.map, cell))) problems.push('the road of the rivals crosses an obstacle');
+  }
   if (!(state.essence >= 0 && state.essence <= ESSENCE.max)) problems.push(`essence is ${state.essence}`);
   for (const scent of state.scents.trail) {
     if (scent >= 0 && scent <= TRAIL.max) continue;

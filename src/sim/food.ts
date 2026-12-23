@@ -4,6 +4,7 @@ import type { GameState } from './game.ts';
 import { gap } from './map.ts';
 import { nextFloat, pick, pickWeighted } from './rng.ts';
 import { ANT, FOOD } from './tuning.ts';
+import { isFlooded } from './weather.ts';
 
 export type FoodKind = keyof typeof FOOD.loads;
 
@@ -28,7 +29,7 @@ export function placeFirstFood(state: GameState): void {
 
 export function growFoodAtDawn(state: GameState): void {
   if (state.food.length >= FOOD.maxSources) return;
-  if (nextFloat(state.rng) < FOOD.dawnChance) addSource(state, freeSites(state));
+  if (nextFloat(state.rng) < FOOD.dawnChance[momentAt(state.tick).season]) addSource(state, freeSites(state));
   for (let missing = FOOD.minSources - state.food.length; missing > 0; missing--) addSource(state, freeSites(state));
 }
 
@@ -64,6 +65,13 @@ function isGone(state: GameState, source: FoodSource): boolean {
   }
 }
 
+/** Ticks before a source is lost if nobody does anything; null for those that wait. */
+export function ticksToLive(state: GameState, source: FoodSource): number | null {
+  if (source.kind === 'fruit') return Math.max(0, source.bornTick + FOOD.fruitDays * TICKS_PER_DAY - state.tick);
+  if (source.kind === 'honeydew') return Math.max(0, source.lastVisitTick + FOOD.honeydew.abandonedDays * TICKS_PER_DAY - state.tick);
+  return null;
+}
+
 /** The source an ant on this cell can touch, if any. */
 export function sourceWithinReach(state: GameState, cell: number): FoodSource | undefined {
   // Sources stand several cells apart, so at most one is this close. 1.5 takes in the diagonals.
@@ -72,7 +80,8 @@ export function sourceWithinReach(state: GameState, cell: number): FoodSource | 
 
 /** Where the smell of food comes from, for an ant on this cell; undefined when there is none. */
 export function smelledFood(state: GameState, cell: number): number | undefined {
-  return state.food.find((source) => source.loads > 0 && gap(state.map, source.cell, cell) <= ANT.smell)?.cell;
+  // Food under water draws nobody.
+  return state.food.find((source) => source.loads > 0 && !isFlooded(state, source.cell) && gap(state.map, source.cell, cell) <= ANT.smell)?.cell;
 }
 
 /** Takes one load and says how exciting the find was; undefined when nothing is left. */

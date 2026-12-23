@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { TICKS_PER_DAY } from '../../sim/clock.ts';
+import { momentAt, phaseSpan, TICKS_PER_DAY } from '../../sim/clock.ts';
+import type { Climate } from './climate.ts';
 
 /** The light at one moment of the day. Between two moments every value slides from one to the other. */
 interface Moment {
@@ -22,7 +23,8 @@ interface Moment {
 const NIGHT = { sky: 0x5f7fc0, bounce: 0x232c40, skyPower: 2.1, exposure: 1.25, tint: 0xbfd2ff, night: 1 };
 
 /**
- * Dawn is ticks 0–60, day to 360, dusk to 420, then night (see TIME in tuning.ts).
+ * The hours of a day of spring: dawn is ticks 0–60, day to 360, dusk to 420, then night (see TIME in tuning.ts).
+ * In the other seasons each phase is stretched or shortened to its own length.
  * Sun and moon are the same lamp: it goes out, moves, and lights up again.
  */
 const MOMENTS: Moment[] = [
@@ -39,12 +41,27 @@ const MOMENTS: Moment[] = [
   { tick: 598, height: 54, side: -18, lamp: 0xa9c4ff, power: 0, sky: 0x8f8fc8, bounce: 0x3a3038, skyPower: 1.7, exposure: 1.2, tint: 0xd9d4ff, night: 0.8 },
 ];
 
+/** What clouds, a merciless sun and snow do to the light. */
+const CLOUDS = { lamp: 0.2, sky: new THREE.Color(0xa9b8c4), skyPower: 1.35, tint: new THREE.Color(0xdfeaf5) };
+const GLARE = { lamp: 1.22, exposure: 1.13, tint: new THREE.Color(1.07, 1, 0.86) };
+const FROST = { sky: new THREE.Color(0xdce8f6), tint: new THREE.Color(0xe4eefc) };
+/** Autumn light is lower and more golden, summer light higher and whiter. */
+const SEASON_LIGHT = { summer: { height: 1.12, tint: new THREE.Color(1.02, 1, 0.95) }, autumn: { height: 0.74, tint: new THREE.Color(1.06, 0.98, 0.88) } };
+
+/** The hour of the day of spring that has the same light. */
+function hourOfSpring(tick: number): number {
+  const { phase, phaseProgress, season } = momentAt(Math.floor(tick));
+  const own = phaseSpan(season, phase);
+  const { from, until } = phaseSpan('spring', phase);
+  return from + (until - from) * (phaseProgress + (tick % 1) / (own.until - own.from));
+}
+
 /** Shadows are drawn again when the lamp has moved this much, in degrees. */
 const SHADOW_STEP = 0.5;
 
 export type Daylight = ReturnType<typeof createDaylight>;
 
-export function createDaylight(renderer: THREE.WebGLRenderer, scene: THREE.Scene, mapSize: number) {
+export function createDaylight(renderer: THREE.WebGLRenderer, scene: THREE.Scene, mapSize: number, climate: Climate) {
   const lamp = new THREE.DirectionalLight();
   const sky = new THREE.HemisphereLight();
   const reach = mapSize * 0.72;
@@ -82,7 +99,7 @@ export function createDaylight(renderer: THREE.WebGLRenderer, scene: THREE.Scene
   const NIGHT_SHAPE = new THREE.Color(0x7ea4e0);
 
   function update(tick: number): void {
-    const now = ((tick % TICKS_PER_DAY) + TICKS_PER_DAY) % TICKS_PER_DAY;
+    const now = hourOfSpring(tick);
     const next = MOMENTS.findIndex((moment) => moment.tick > now);
     const to = MOMENTS[next === -1 ? 0 : next];
     const from = MOMENTS[next === -1 ? MOMENTS.length - 1 : next - 1];
@@ -91,21 +108,27 @@ export function createDaylight(renderer: THREE.WebGLRenderer, scene: THREE.Scene
     const mix = (key: 'height' | 'side' | 'power' | 'skyPower' | 'exposure' | 'night') => THREE.MathUtils.lerp(from[key], to[key], share);
     const mixColour = (target: THREE.Color, key: 'lamp' | 'sky' | 'bounce' | 'tint') => target.set(from[key]).lerp(colour.set(to[key]), share);
 
-    const height = mix('height');
+    const { dryness, autumn, overcast, heat, snow } = climate;
+    const height = mix('height') * THREE.MathUtils.lerp(THREE.MathUtils.lerp(1, SEASON_LIGHT.summer.height, dryness.value), SEASON_LIGHT.autumn.height, autumn.value);
     const side = mix('side');
     const up = THREE.MathUtils.degToRad(height);
     const around = THREE.MathUtils.degToRad(side);
     const flat = Math.cos(up);
     lamp.position.set(Math.sin(around) * flat, Math.sin(up), -Math.cos(around) * flat).multiplyScalar(mapSize * 1.2);
-    lamp.intensity = mix('power');
+    lamp.intensity = mix('power') * THREE.MathUtils.lerp(1, CLOUDS.lamp, overcast.value) * THREE.MathUtils.lerp(1, GLARE.lamp, heat.value);
     mixColour(lamp.color, 'lamp');
     mixColour(sky.color, 'sky');
     mixColour(sky.groundColor, 'bounce');
-    sky.intensity = mix('skyPower');
+    sky.intensity = mix('skyPower') * THREE.MathUtils.lerp(1, CLOUDS.skyPower, overcast.value);
+    const dark = mix('night');
+    sky.color.lerp(colour.copy(CLOUDS.sky).multiplyScalar(1 - dark * 0.5), overcast.value * (0.75 - 0.35 * dark)).lerp(FROST.sky, snow.value * 0.6);
     light.backdrop.copy(sky.color).multiply(HAZE);
-    light.exposure = mix('exposure');
+    light.exposure = mix('exposure') * THREE.MathUtils.lerp(1, GLARE.exposure, heat.value);
     mixColour(light.tint, 'tint');
-    const night = (light.night.value = mix('night'));
+    for (const [cast, share] of [[SEASON_LIGHT.summer.tint, dryness.value * (1 - autumn.value)], [SEASON_LIGHT.autumn.tint, autumn.value], [CLOUDS.tint, overcast.value], [GLARE.tint, heat.value], [FROST.tint, snow.value]] as const) {
+      light.tint.multiply(colour.setRGB(1, 1, 1).lerp(cast, share));
+    }
+    const night = (light.night.value = dark);
     light.antEdge.value.lerpColors(DAY_EDGE, NIGHT_EDGE, night);
     light.antSilhouette.value.lerpColors(DAY_SHAPE, NIGHT_SHAPE, night);
     const length = Math.min(1.5, 0.5 / Math.tan(up));

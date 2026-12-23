@@ -1,8 +1,12 @@
 /** Every number that shapes the game lives here. Section marks (§) point to docs/CONCEPT.md. */
 
 export const TIME = {
-  /** Ticks per phase, in the order they happen; a day starts at dawn (§4.1). */
-  phaseTicks: { dawn: 60, day: 300, dusk: 60, night: 180 },
+  /** Ticks per phase, in the order they happen; a day starts at dawn (§4.1). Every day has 600, shared out by season (§4.7). */
+  phaseTicks: {
+    spring: { dawn: 60, day: 300, dusk: 60, night: 180 },
+    summer: { dawn: 60, day: 360, dusk: 60, night: 120 },
+    autumn: { dawn: 60, day: 230, dusk: 60, night: 250 },
+  },
   daysPerSeason: 12,
   ticksPerSecond: 10,
 } as const;
@@ -73,10 +77,44 @@ export const FOOD = {
     autumn: { seeds: 6, fruit: 1, carcass: 1, honeydew: 0 },
   },
   atStart: 3,
-  dawnChance: 0.6,
+  dawnChance: { spring: 0.6, summer: 0.6, autumn: 0.6 },
   /** At dawn there are never fewer sources than this: with nothing to find there is nothing to decide. */
   minSources: 2,
   maxSources: 8,
+} as const;
+
+/** Rain and heat (§4.7). */
+export const WEATHER = {
+  rainChance: { spring: 0.17, summer: 0.12, autumn: 0.3 },
+  /** The colony has a few dry days to settle in. */
+  firstRainDay: 4,
+  /** Ticks after dawn at which it can start, and how long it lasts. */
+  rainStarts: [40, 300],
+  rainTicks: [110, 170],
+  /** Low ground goes under this long after the first drop, and stays so for a day. */
+  floodAfter: 70,
+  floodTicks: 600,
+  /** Share of the scent that rain takes from bare ground at each update of the trail, and ticks it takes from the player's scents. */
+  washes: 0.14,
+  washesPainted: 40,
+  /** Walking a flooded cell counts as this many times its length for an ant going home; others keep out of it. */
+  wading: 25,
+  wadingLiking: 0.0005,
+  /** The part of a summer day in which the sun kills, as shares of it. */
+  scorching: [0.25, 0.75],
+  /** In the sun trail fades this many times faster. */
+  dries: 2,
+  /** Ticks in the full sun that kill an ant, and after which one that is searching gives up. Shade restores it this fast. */
+  deadlySun: 130,
+  tiringSun: 60,
+  coolsBy: 3,
+} as const;
+
+/** The winter that ends the game (§7). */
+export const WINTER = {
+  storesPerWorker: 2,
+  /** With fewer than this the queen does not see the spring. */
+  minWorkers: 20,
 } as const;
 
 export const COLONY = {
@@ -84,18 +122,18 @@ export const COLONY = {
   maxWorkers: 400,
   startStores: 30,
   eatenPerDay: 0.2,
-  /** The queen raises brood only above this many days of food. */
-  reserveDays: 3,
+  /** The queen raises brood only above this many days of food: more and more as the winter draws near. */
+  reserveDays: { spring: 3, summer: 8, autumn: 13 },
   /** Below this many days of food brood stops and workers start to die. */
   hungerDays: 1,
   /** Share of the workers that dies in a day: at the hunger threshold, and with no food at all. */
   starvingPerDay: [0.1, 0.5],
   broodCost: 2,
   broodDays: 3,
+  /** Each worker can look after this much brood: a colony that has lost many is slow to recover. */
+  broodPerWorker: 0.26,
   /** The queen lays at most one egg in this many ticks. */
   layingTicks: 15,
-  /** Stores per worker at which the colony feels safe (what winter takes, §7). */
-  comfortPerWorker: 2,
   /** Share of the workers sent exploring: when stores are comfortable, and when they are empty. */
   explorers: [0.2, 0.5],
   /** Share of the explorers that ignore the trails and look for something new. */
@@ -188,6 +226,8 @@ export const TRACE = {
   alarmAsTrail: 36,
   /** Bird: ants in the open in one zone. Spider: days of use. Fly: scent in one cell. */
   thresholds: { density: 8, age: 3, intensity: 7 },
+  /** Rivals: steps of trail without a gap, up to the nest. */
+  link: 14,
 } as const;
 
 /** The predators (§6). What each number means is in `Habits`, in predators/predator.ts. */
@@ -198,6 +238,7 @@ export const PREDATORS = {
     fromDay: 3,
     looks: ['day'],
     comes: ['day'],
+    hidesFromRain: true,
     everyTicks: 1,
     noticeTicks: 40,
     forgetTicks: 240,
@@ -222,7 +263,7 @@ export const PREDATORS = {
     forgetTicks: 300,
     signalTicks: 60,
     restTicks: 0,
-    atOnce: 2,
+    atOnce: 3,
     memoryTicks: 1800,
     memoryReach: 6,
     /** Size of the web, the same that is drawn, and distance between two webs. */
@@ -238,7 +279,7 @@ export const PREDATORS = {
     /** One in this many is caught: it dies when the spider has reached it, and takes a while to wrap up. */
     oneIn: 5,
     seizeTicks: 15,
-    wrapTicks: 80,
+    wrapTicks: 50,
     /** It moves on when there has been no trail under it for this long. */
     staysTicks: 1200,
   },
@@ -247,6 +288,7 @@ export const PREDATORS = {
     fromDay: 1,
     looks: ['day'],
     comes: ['day'],
+    hidesFromRain: true,
     everyTicks: 5,
     noticeTicks: 25,
     forgetTicks: 200,
@@ -263,5 +305,43 @@ export const PREDATORS = {
     /** It gives up, or leaves, when the scent has been weak for this long. */
     givesUpTicks: 15,
     staysTicks: 60,
+  },
+  rival: {
+    seasons: ['summer', 'autumn'],
+    /** A few days after the flies: one new danger at a time. */
+    fromDay: 16,
+    looks: ['dawn', 'day', 'dusk', 'night'],
+    comes: ['dawn', 'day'],
+    everyTicks: 10,
+    noticeTicks: 500,
+    forgetTicks: 400,
+    /** The signal lasts as long as the walk of the scout. */
+    signalTicks: 0,
+    restTicks: 0,
+    atOnce: 1,
+    memoryTicks: 1800,
+    memoryReach: 200,
+    /** A carcass within this many cells of the trail draws scouts this many times faster (§4.6). */
+    carcassReach: 3,
+    carcassHaste: 2,
+    /** Ticks for a cell: the scout sniffs about, the raiders march. */
+    scoutPace: 4,
+    raidPace: 2,
+    /** The scout smells the trail this many cells ahead; a longer gap and it is lost. */
+    feels: 2,
+    /** The raid sets out this long after the next dawn, one ant behind the other. */
+    raidAfterDawn: 70,
+    raiders: 16,
+    spacing: 2,
+    /** A raider kills an ant this close, then takes a while before the next. */
+    reach: 1.3,
+    fightTicks: 20,
+    /** Share of the stores they carry off, and what is left of it when the trail is broken at the end. */
+    steals: 0.3,
+    brokenTrail: 0.5,
+    /** The last stretch before the nest, in cells, where a broken trail slows them. */
+    lastStretch: 10,
+    /** After a raid they have enough for a while. */
+    sated: 1500,
   },
 } as const;

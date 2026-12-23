@@ -2,7 +2,7 @@ import { dies } from '../colony.ts';
 import type { GameState } from '../game.ts';
 import { cellAt, gap, isOpen, zoneOf } from '../map.ts';
 import { densityByZone } from '../trace.ts';
-import { MAP, PREDATORS } from '../tuning.ts';
+import { MAP, PREDATORS, TRACE } from '../tuning.ts';
 import type { Predator } from './predator.ts';
 
 const HABITS = PREDATORS.bird;
@@ -11,6 +11,7 @@ const HABITS = PREDATORS.bird;
 export const bird: Predator = {
   kind: 'bird',
   measure: 'density',
+  threshold: TRACE.thresholds.density,
   habits: HABITS,
   places: ({ size }) => (size / MAP.zoneSize) * (size / MAP.zoneSize),
   cellOf(map, zone) {
@@ -18,7 +19,7 @@ export const bird: Predator = {
     const middle = (index: number) => (index + 0.5) * MAP.zoneSize;
     return cellAt(map, middle(zone % perRow), middle(Math.floor(zone / perRow)));
   },
-  sense: densityByZone,
+  sense: (state) => Float32Array.from(densityByZone(state)),
   /** The thick of the crowd. */
   aim(state, zone) {
     const { map } = state;

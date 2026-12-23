@@ -14,7 +14,7 @@ const BUSY = 2.5;
 const PAINT_PACE = 5;
 
 /** The trail scent, and the way it clears: litter and plants draw back where many ants pass. */
-export function createTrailView(state: GameState, ground: Ground, night: THREE.IUniform<number>) {
+export function createTrailView(state: GameState, ground: Ground, night: THREE.IUniform<number>, snow: THREE.IUniform<number>) {
   const { size } = state.map;
   const pixels = new Uint8Array(size * size * 4);
   const texture = new THREE.DataTexture(pixels, size, size);
@@ -29,7 +29,7 @@ export function createTrailView(state: GameState, ground: Ground, night: THREE.I
   const mesh = new THREE.Mesh(
     ground.geometry,
     new THREE.ShaderMaterial({
-      uniforms: { trail: { value: texture }, size: { value: size }, night },
+      uniforms: { trail: { value: texture }, size: { value: size }, night, snow },
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
@@ -38,7 +38,7 @@ export function createTrailView(state: GameState, ground: Ground, night: THREE.I
       vertexShader:
         'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + vec3(0., .04, 0.), 1.); }',
       fragmentShader: /* glsl */ `
-        varying vec2 vUv; uniform sampler2D trail; uniform float size, night;
+        varying vec2 vUv; uniform sampler2D trail; uniform float size, night, snow;
         ${NOISE}
         void main() {
           vec2 p = vUv * size;
@@ -46,7 +46,7 @@ export function createTrailView(state: GameState, ground: Ground, night: THREE.I
           float grain = noise(p * 9.);
           float strength = smoothstep(.08, .55, scent * (.8 + .4 * fbm(p * 2.5)));
           vec3 violet = mix(vec3(.36, .1, .86), vec3(.8, .46, 1.), smoothstep(.4, .95, scent) * (.5 + .5 * grain));
-          gl_FragColor = vec4(violet * mix(1.15, .8, night), strength * (.6 + .2 * grain));
+          gl_FragColor = vec4(violet * mix(1.15, .8, night), strength * (.6 + .2 * grain) * (1. - snow));
         }`,
     }),
   );
@@ -94,16 +94,22 @@ export function createTrailView(state: GameState, ground: Ground, night: THREE.I
   return view;
 }
 
+const WHOLE = { value: 1 };
+
 /**
  * Makes instances shrink away where ants pass, and gives the matching material for their shadow.
  * `tall` plants keep a wider distance, because they also hide what is behind them.
+ * `grown` goes from 0, when none is there, to 1, when all are.
  */
-export function yieldToAnts(material: THREE.MeshStandardMaterial, trail: THREE.Texture, size: number, tall: boolean) {
+export function yieldToAnts(material: THREE.MeshStandardMaterial, trail: THREE.Texture, size: number, tall: boolean, grown: THREE.IUniform<number> = WHOLE) {
   const patch = (shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string }) => {
     shader.uniforms.cleared = { value: trail };
-    shader.vertexShader = `uniform sampler2D cleared;\n${shader.vertexShader}`.replace(
+    shader.uniforms.grown = grown;
+    shader.vertexShader = `uniform sampler2D cleared; uniform float grown;\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
+      // Each one comes and goes at a moment of its own.
+      transformed *= smoothstep(0., .15, grown - .85 * fract(sin(dot(instanceMatrix[3].xz, vec2(12.99, 78.23))) * 43758.5));
       transformed *= 1. - smoothstep(.22, .6, texture2D(cleared, instanceMatrix[3].xz / ${size.toFixed(1)} + .5).${tall ? 'b' : 'g'});`,
     );
   };

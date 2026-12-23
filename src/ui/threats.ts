@@ -3,6 +3,8 @@ import { momentAt } from '../sim/clock.ts';
 import type { GameState } from '../sim/game.ts';
 import { causeAt, isInSeason, keenest, PREDATOR_KINDS, PREDATOR_LIST } from '../sim/predators/index.ts';
 import type { Cause, PredatorKind } from '../sim/predators/predator.ts';
+import { PREDATORS } from '../sim/tuning.ts';
+import { isRaining } from '../sim/weather.ts';
 import { button, element, picture, setText } from './dom.ts';
 import { levelOf } from './levels.ts';
 import type { Level } from './levels.ts';
@@ -12,6 +14,8 @@ import { STRINGS } from './strings.ts';
 export interface Question {
   kind: PredatorKind;
   cause: Cause;
+  /** Where to look for it: rivals do not stay where they were first drawn. */
+  at: number;
   until: number | null;
 }
 
@@ -24,7 +28,7 @@ export function createThreats(goTo: (cell: number) => void) {
   let state: GameState | null = null;
   let shownTick = -1;
   /** Which of its visits was shown last: pressing again goes to the next. */
-  const turns: Record<PredatorKind, number> = { bird: 0, spider: 0, fly: 0 };
+  const turns: Record<PredatorKind, number> = { bird: 0, spider: 0, fly: 0, rival: 0 };
   let asked: Question | null = null;
 
   const rows = PREDATOR_KINDS.map((kind) => {
@@ -34,7 +38,7 @@ export function createThreats(goTo: (cell: number) => void) {
     gauge.title = TEXTS.attention;
     const place = button('threat', () => {
       const question = nextQuestion(kind);
-      if (question) goTo(question.cause.cell);
+      if (question) goTo(question.at);
       place.blur();
     }, picture(kind, 30), element('span', '', element('strong', '', TEXTS.names[kind]), status, gauge));
     place.title = TEXTS.show;
@@ -54,11 +58,12 @@ export function createThreats(goTo: (cell: number) => void) {
   /** What a predator is after: what it has come for, or else what it is looking at. */
   function questions(kind: PredatorKind): Question[] {
     if (!state) return [];
-    const come = state.predators[kind].visits.map(({ cause, tick }) => ({ kind, cause, until: tick }));
+    const come = state.predators[kind].visits.map(({ cause, cell, tick }) => ({ kind, cause, at: cell, until: tick }));
     if (come.length > 0) return come.reverse();
     const best = keenest(state, kind);
     if (!best) return [];
-    return [{ kind, cause: causeAt(state, kind, best.place, PREDATOR_LIST[kind].sense(state)[best.place]), until: null }];
+    const cause = causeAt(state, kind, best.place, PREDATOR_LIST[kind].sense(state)[best.place]);
+    return [{ kind, cause, at: cause.cell, until: null }];
   }
   function nextQuestion(kind: PredatorKind): Question | undefined {
     const all = questions(kind);
@@ -77,10 +82,10 @@ export function createThreats(goTo: (cell: number) => void) {
     filled.style.width = `${Math.min(1, share * MARK) * 100}%`;
     const gauge = element('div', 'gauge marked', filled);
     gauge.style.setProperty('--mark', `${MARK * 100}%`);
-    const measure = element('div', 'measured', picture(cause.measure, 24), element('div', '', gauge, element('p', '', value)));
+    const measure = element('div', 'measured', picture(cause.measure === 'link' ? 'rival' : cause.measure, 24), element('div', '', gauge, element('p', '', value)));
     measure.dataset.level = levelOf(share);
     const show = button('option', () => {
-      goTo(cause.cell);
+      goTo(question.at);
       show.blur();
     }, TEXTS.show);
     answer.replaceChildren(
@@ -101,12 +106,18 @@ export function createThreats(goTo: (cell: number) => void) {
 
   function statusOf(now: GameState, kind: PredatorKind): { text: string; share: number; level: Level } {
     const { visits } = now.predators[kind];
+    const raid = visits[0]?.raid;
+    if (raid) {
+      const text = visits[0].stage === 'action' ? TEXTS.rival : { coming: TEXTS.signal.rival, home: TEXTS.scoutHome, lost: TEXTS.scoutLost, rest: TEXTS.raidComing, marching: '', leaving: '' }[raid.leg];
+      return raid.leg === 'lost' ? { text, share: 0, level: 'calm' } : { text, share: 1, level: 'over' };
+    }
     if (visits.some((visit) => visit.stage === 'signal')) return { text: TEXTS.signal[kind], share: 1, level: 'over' };
     if (visits.length > 0) {
       const prey = visits.reduce((sum, visit) => sum + visit.prey, 0);
       return { text: kind === 'spider' ? TEXTS.webs(visits.length, prey) : TEXTS[kind], share: 1, level: 'over' };
     }
     const share = keenest(now, kind)?.attention ?? 0;
+    if (PREDATOR_LIST[kind].habits.hidesFromRain && isRaining(now)) return { text: TEXTS.inRain, share, level: 'calm' };
     if (!PREDATOR_LIST[kind].habits.looks.includes(momentAt(now.tick).phase)) return { text: TEXTS.asleep[kind], share, level: 'calm' };
     if (share === 0) return { text: TEXTS.unaware, share, level: 'calm' };
     if (share < WATCHING) return { text: TEXTS.glancing, share, level: 'calm' };
@@ -128,7 +139,7 @@ export function createThreats(goTo: (cell: number) => void) {
       state = now;
       shownTick = now.tick;
       for (const { kind, root: row, status, filled, why, place } of rows) {
-        row.hidden = !isInSeason(kind, now.tick);
+        row.hidden = !isInSeason(kind, now.tick) || momentAt(now.tick).day < PREDATORS[kind].fromDay;
         if (row.hidden) continue;
         const { text, share, level } = statusOf(now, kind);
         row.dataset.level = level;

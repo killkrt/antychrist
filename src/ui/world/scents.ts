@@ -16,7 +16,7 @@ const MOST_ALARMS = Math.floor(ESSENCE.max / PHEROMONE.alarmCost) + 1;
  * The player's scents on the ground. Each has its own shape as well as its own colour:
  * Recall runs away from the nest in waves, Repulsion is a hatched fence, Alarm spreads in rings.
  */
-export function createScentsView(state: GameState, ground: Ground, night: THREE.IUniform<number>) {
+export function createScentsView(state: GameState, ground: Ground, night: THREE.IUniform<number>, snow: THREE.IUniform<number>) {
   const { size } = state.map;
   const pixels = new Uint8Array(size * size * 4);
   const texture = new THREE.DataTexture(pixels, size, size);
@@ -38,6 +38,7 @@ export function createScentsView(state: GameState, ground: Ground, night: THREE.
         size: { value: size },
         time,
         night,
+        snow,
       },
       transparent: true,
       depthWrite: false,
@@ -48,7 +49,7 @@ export function createScentsView(state: GameState, ground: Ground, night: THREE.
         'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + vec3(0., .05, 0.), 1.); }',
       fragmentShader: /* glsl */ `
         varying vec2 vUv; uniform sampler2D scents, way; uniform vec3 alarms[${MOST_ALARMS}];
-        uniform vec3 recall, repulsion, alarm; uniform float size, time, night;
+        uniform vec3 recall, repulsion, alarm; uniform float size, time, night, snow;
         ${NOISE}
         /** Lays one see-through colour over another. */
         vec4 over(vec4 below, vec3 c, float a) { return vec4(mix(below.rgb, c, a / max(a + below.a * (1. - a), 1e-3)), a + below.a * (1. - a)); }
@@ -81,7 +82,7 @@ export function createScentsView(state: GameState, ground: Ground, night: THREE.
             float rim = smoothstep(.55, .0, abs(away - ${(PHEROMONE.alarmRadius + 0.15).toFixed(2)}));
             o = over(o, alarm * mix(.9, 2.3, max(ring, rim)), max(inside * (.3 + .5 * ring), rim * .9) * sqrt(left));
           }
-          gl_FragColor = vec4(o.rgb * mix(1., .72, night), o.a * .92);
+          gl_FragColor = vec4(o.rgb * mix(1., .72, night), o.a * .92 * (1. - snow));
         }`,
     }),
   );

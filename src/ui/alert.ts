@@ -1,15 +1,31 @@
 import type { GameState } from '../sim/game.ts';
 import { signalsAt } from '../sim/predators/index.ts';
-import type { PredatorKind, Visit } from '../sim/predators/predator.ts';
 import { button, element, picture, setText } from './dom.ts';
+import type { IconName } from './icons.ts';
 import { STRINGS } from './strings.ts';
 
 /** Seconds it stays in sight. */
 const STAYS = 6;
 
-/** The line that says a predator has just given its signal, wherever the view is. */
+interface News {
+  icon: IconName;
+  text: string;
+  cell: number;
+}
+
+/** What begins in this very tick and asks for an answer; the last one wins. */
+function newsOf(state: GameState): News | null {
+  const signal = signalsAt(state).at(-1);
+  if (signal) return { icon: signal.kind, text: STRINGS.alert[signal.kind], cell: signal.visit.cell };
+  const raid = state.predators.rival.visits.find(({ actedTick }) => actedTick === state.tick);
+  if (raid) return { icon: 'rival', text: STRINGS.alert.raid, cell: raid.cell };
+  if (state.weather.today.rainFrom === state.tick && state.tick > 0) return { icon: 'rain', text: STRINGS.alert.rain, cell: state.map.nest };
+  return null;
+}
+
+/** The line that says what has just begun, wherever the view is. */
 export function createAlert(goTo: (cell: number) => void) {
-  let last: { kind: PredatorKind; visit: Visit } | null = null;
+  let last: News | null = null;
   let left = 0;
   const holder = element('span', 'holder');
   const text = element('strong');
@@ -21,7 +37,7 @@ export function createAlert(goTo: (cell: number) => void) {
   root.hidden = true;
 
   function show(): void {
-    if (last) goTo(last.visit.cell);
+    if (last) goTo(last.cell);
     left = 0;
     root.hidden = true;
   }
@@ -34,14 +50,14 @@ export function createAlert(goTo: (cell: number) => void) {
       last = null;
       root.hidden = true;
     },
-    /** Call it after each tick. Returns true when a signal has just begun. */
+    /** Call it after each tick. Returns true when something has just begun. */
     notice(state: GameState, fast: boolean): boolean {
-      const signal = signalsAt(state).at(-1);
-      if (!signal) return false;
-      last = signal;
+      const news = newsOf(state);
+      if (!news) return false;
+      last = news;
       left = STAYS;
-      holder.replaceChildren(picture(signal.kind, 28));
-      setText(text, STRINGS.alert[signal.kind]);
+      holder.replaceChildren(picture(news.icon, 28));
+      setText(text, news.text);
       note.hidden = !fast;
       root.hidden = false;
       return true;

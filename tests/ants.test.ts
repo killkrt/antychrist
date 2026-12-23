@@ -15,7 +15,7 @@ describe('trail scent (CONCEPT §4.5)', () => {
     layTrail(state.scents, cell, 8);
     const total = () => state.scents.trail.reduce((sum, scent) => sum + scent, 0);
     const start = total();
-    for (let tick = 1; tick <= 150; tick++) updateTrail(state.map, state.scents, tick);
+    for (state.tick = 1; state.tick <= 150; state.tick++) updateTrail(state);
     expect(total() / start).toBeCloseTo(0.5, 1);
     expect(state.scents.trail[cell + 1]).toBeGreaterThan(0);
     expect(state.scents.trail[cell + 1]).toBeLessThan(state.scents.trail[cell] / 2);
@@ -25,9 +25,9 @@ describe('trail scent (CONCEPT §4.5)', () => {
     const map = bareMap();
     map.terrain[at(21, 20)] = Terrain.stone;
     const state = settle(1, map);
-    for (let tick = 1; tick <= 500; tick++) {
+    for (state.tick = 1; state.tick <= 500; state.tick++) {
       layTrail(state.scents, at(20, 20), 1.2);
-      updateTrail(map, state.scents, tick);
+      updateTrail(state);
     }
     expect(Math.max(...state.scents.trail)).toBeLessThanOrEqual(TRAIL.max);
     expect(state.scents.trail[at(21, 20)]).toBe(0);

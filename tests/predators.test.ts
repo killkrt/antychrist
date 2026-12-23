@@ -16,8 +16,8 @@ import { at, bareMap } from './bareGround.ts';
 const HERE = at(20, 20);
 const DAY = 600;
 /** The hundredth tick of a summer day, when every predator is about. */
-const SUMMER_MORNING = 13 * DAY + 100;
-const SUMMER_DUSK = 13 * DAY + 360;
+const SUMMER_MORNING = 16 * DAY + 100;
+const SUMMER_DUSK = 16 * DAY + 420;
 
 function wood(tick: number): GameState {
   const map = bareMap();
@@ -30,7 +30,7 @@ function wood(tick: number): GameState {
 
 function putAnts(state: GameState, cells: readonly number[]): Ant[] {
   const ants = cells.map((cell): Ant => ({
-    id: state.nextAntId++, from: cell, cell, cost: 0, left: 0, heading: 0, goal: 'search', scout: false, led: 0, load: null, richness: 0, patience: 9999, age: 0,
+    id: state.nextAntId++, from: cell, cell, cost: 0, left: 0, heading: 0, goal: 'search', scout: false, led: 0, load: null, richness: 0, patience: 9999, age: 0, sun: 0,
   }));
   state.ants.push(...ants);
   return ants;
@@ -46,7 +46,7 @@ function watch(state: GameState, ticks: number, keep: () => void = () => {}): vo
 }
 
 const crowd = cellsWithin(bareMap(), HERE, 2);
-/** Three trails, each past one threshold only. */
+/** Four trails, each past one threshold only. */
 const TRAILS: Record<PredatorKind, (state: GameState) => () => void> = {
   bird: (state) => {
     putAnts(state, crowd);
@@ -59,6 +59,13 @@ const TRAILS: Record<PredatorKind, (state: GameState) => () => void> = {
   fly: (state) => () => {
     state.scents.trail[HERE] = 11;
     state.scents.usedSince[HERE] = state.tick - 10;
+  },
+  rival: (state) => () => {
+    // Young and faint, but without a gap from the nest on.
+    for (let x = 48; x < 66; x++) {
+      state.scents.trail[at(x, 48)] = 1.5;
+      state.scents.usedSince[at(x, 48)] = state.tick - 10;
+    }
   },
 };
 

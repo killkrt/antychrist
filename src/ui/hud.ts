@@ -2,7 +2,7 @@ import { momentAt } from '../sim/clock.ts';
 import type { Phase } from '../sim/clock.ts';
 import { workersOf } from '../sim/colony.ts';
 import type { GameState } from '../sim/game.ts';
-import { COLONY, ESSENCE, SPEEDS } from '../sim/tuning.ts';
+import { ESSENCE, SPEEDS, WINTER } from '../sim/tuning.ts';
 import { button, element, picture, setText } from './dom.ts';
 import type { IconName } from './icons.ts';
 import type { Speed } from './pacer.ts';
@@ -73,7 +73,7 @@ export function createHud(actions: HudActions) {
       setText(essence.value, String(Math.floor(state.essence)));
       reserve.style.width = `${(state.essence / ESSENCE.max) * 100}%`;
       const all = workersOf(state);
-      const need = all * COLONY.comfortPerWorker;
+      const need = all * WINTER.storesPerWorker;
       const kept = Math.floor(state.colony.stores);
       setText(workers.value, String(all));
       workers.root.title = STRINGS.workersHint(state.ants.length);

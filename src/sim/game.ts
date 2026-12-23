@@ -20,6 +20,10 @@ import type { Rng } from './rng.ts';
 import { createColonyScents, updateTrail } from './scents.ts';
 import type { ColonyScents } from './scents.ts';
 import { ESSENCE } from './tuning.ts';
+import { createWeather, runWeather } from './weather.ts';
+import type { Weather } from './weather.ts';
+import { passWinter } from './winter.ts';
+import type { Outcome } from './winter.ts';
 
 const EVENTS_STREAM = 2;
 const ANTS_STREAM = 3;
@@ -36,6 +40,7 @@ export interface GameState {
   /** Chance in the ants, kept apart so that what they do does not change what appears. */
   antRng: Rng;
   map: GameMap;
+  weather: Weather;
   food: FoodSource[];
   nextFoodId: number;
   colony: Colony;
@@ -52,6 +57,8 @@ export interface GameState {
   essence: number;
   /** Every action of the player so far, in order. */
   actions: PlayerAction[];
+  /** Null until the year is over or the colony is gone (§7). */
+  outcome: Outcome | null;
 }
 
 export function createGame(seed: number): GameState {
@@ -72,6 +79,7 @@ export function settle(seed: number, map: GameMap): GameState {
     rng: createRng(seed, EVENTS_STREAM),
     antRng: createRng(seed, ANTS_STREAM),
     map,
+    weather: createWeather(seed),
     food: [],
     nextFoodId: 1,
     colony: createColony(),
@@ -84,14 +92,20 @@ export function settle(seed: number, map: GameMap): GameState {
     chronicle: [],
     essence: ESSENCE.max,
     actions: [],
+    outcome: null,
   };
 }
 
-/** Moves the world one tick forward. Does nothing once the year is over. */
+/** Moves the world one tick forward; the last one brings the winter. Does nothing once the year is over. */
 export function advance(state: GameState): void {
   if (isYearOver(state.tick)) return;
   state.tick++;
-  if (isDawnStart(state.tick) && !isYearOver(state.tick)) {
+  if (isYearOver(state.tick)) {
+    passWinter(state);
+    return;
+  }
+  runWeather(state);
+  if (isDawnStart(state.tick)) {
     growFoodAtDawn(state);
     if (isInSeason('fly', state.tick) && !isInSeason('fly', state.tick - 1)) record(state, 'fliesArrived');
   }
@@ -101,7 +115,7 @@ export function advance(state: GameState): void {
   welcome(state, moveAnts(state));
   runPredators(state);
   runNest(state);
-  updateTrail(state.map, state.scents, state.tick);
+  updateTrail(state);
 }
 
 /** Plays a game again from its seed and its recorded actions, up to a tick. */

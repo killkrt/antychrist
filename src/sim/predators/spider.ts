@@ -5,14 +5,17 @@ import { cellsWithin, gap, isPassable, Terrain } from '../map.ts';
 import type { GameMap } from '../map.ts';
 import { ageAt } from '../trace.ts';
 import { PREDATORS, TRACE } from '../tuning.ts';
+import { blankReader } from './predator.ts';
 import type { Predator, Visit } from './predator.ts';
 
 const HABITS = PREDATORS.spider;
+const blank = blankReader();
 
 /** Reads how old a trail is, where there is something to hang a web on; stays while ants go by (§6.2). */
 export const spider: Predator = {
   kind: 'spider',
   measure: 'age',
+  threshold: TRACE.thresholds.age,
   habits: HABITS,
   places: ({ terrain }) => terrain.length,
   cellOf: (_map, cell) => cell,
@@ -20,9 +23,9 @@ export const spider: Predator = {
     const weavable = weavableCells(state.map);
     const taken = state.predators.spider.visits;
     const { usedSince } = state.scents;
-    const ages = new Float32Array(weavable.length);
+    const ages = blank(weavable.length);
     for (let cell = 0; cell < ages.length; cell++) {
-      if (weavable[cell] === 0 || usedSince[cell] < 0) continue;
+      if (usedSince[cell] < 0 || weavable[cell] === 0) continue;
       if (!taken.some((web) => gap(state.map, web.cell, cell) < HABITS.spacing)) ages[cell] = ageAt(state, cell);
     }
     return ages;

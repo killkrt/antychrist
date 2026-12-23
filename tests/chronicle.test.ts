@@ -10,16 +10,21 @@ import { playUntil } from './helpers.ts';
 const lost = (entries: readonly ChronicleEntry[], kind: EventKind) =>
   entries.reduce((sum, entry) => sum + (entry.kind === kind ? entry.count : 0), 0);
 
+const KILLERS = ['bird', 'spider', 'fly', 'rival', 'heat', 'winter'] as const;
+
 describe('every loss is explained (CONCEPT pillar 4)', () => {
-  it.each([[5, 'none'], [14, 'none'], [23, 'random']] as const)('a whole year, seed %i, player %s', (seed, player) => {
+  const met = { bird: 0, spider: 0, fly: 0, rival: 0, heat: 0, winter: 0 };
+  it.each([[5, 'none'], [14, 'none'], [23, 'random'], [42, 'prudent']] as const)('a whole year, seed %i, player %s', (seed, player) => {
     const { colony, chronicle } = playUntil(createGame(seed), TICKS_PER_YEAR, PLAYERS[player]);
     expect(lost(chronicle, 'birdStruck')).toBe(colony.losses.bird);
     expect(lost(chronicle, 'webCaught')).toBe(colony.losses.spider);
     expect(lost(chronicle, 'infectedDied')).toBe(colony.losses.fly);
+    expect(lost(chronicle, 'raid') + lost(chronicle, 'raidComing')).toBe(colony.losses.rival);
+    expect(lost(chronicle, 'sunstroke')).toBe(colony.losses.heat);
     expect(lost(chronicle, 'hunger')).toBe(colony.losses.hunger);
-    expect(colony.losses.bird).toBeGreaterThan(0);
-    expect(colony.losses.spider).toBeGreaterThan(0);
-    expect(colony.losses.fly).toBeGreaterThan(0);
+    expect(lost(chronicle, 'thaw') + lost(chronicle, 'frozen')).toBe(colony.losses.winter);
+    expect(chronicle.reduce((sum, entry) => sum + entry.stolen, 0)).toBe(colony.stolen);
+    for (const killer of KILLERS) met[killer] += colony.losses[killer];
 
     for (const entry of chronicle) {
       expect(tell(entry)).toMatch(/^[A-ZÈ\d].*\.$/);
@@ -33,11 +38,15 @@ describe('every loss is explained (CONCEPT pillar 4)', () => {
       for (const text of [reason, value, since, advice]) expect(text).not.toMatch(/undefined|null|NaN|-\d/);
     }
   });
+
+  it('and between them those years had every kind of loss', () => {
+    for (const killer of KILLERS) expect(met[killer], killer).toBeGreaterThan(0);
+  });
 });
 
 describe('the words', () => {
   const entry = (facts: Partial<ChronicleEntry>): ChronicleEntry => ({
-    id: 0, tick: 0, kind: 'birdStruck', cell: 0, cause: null, food: null, count: 0, origin: null, ...facts,
+    id: 0, tick: 0, kind: 'birdStruck', cell: 0, cause: null, food: null, count: 0, stolen: 0, origin: null, ...facts,
   });
   const cause = { measure: 'age', cell: 0, value: 3.4, threshold: 3, since: 0, food: 'honeydew', remembered: true, fromPlayer: 0 } as const;
 

@@ -3,12 +3,15 @@ import type { FoodKind } from '../food.ts';
 import type { GameState } from '../game.ts';
 import type { GameMap } from '../map.ts';
 import type { Measure } from '../trace.ts';
+import type { Raid } from './rival.ts';
 
-export type PredatorKind = 'bird' | 'spider' | 'fly';
+export type PredatorKind = 'bird' | 'spider' | 'fly' | 'rival';
+/** What a predator reads: one of the three measures of a cell, or how far a trail goes without a gap. */
+export type Reading = Measure | 'link';
 
 /** What brought a predator to a place, as it was when the predator made up its mind (§5.3, "Why?"). */
 export interface Cause {
-  measure: Measure;
+  measure: Reading;
   cell: number;
   value: number;
   threshold: number;
@@ -42,6 +45,8 @@ export interface Visit {
   inside: number[];
   passes: number;
   held: Hold[];
+  /** Only for the rivals. */
+  raid: Raid | null;
 }
 
 /** An ant stuck in a web: it frees itself at that tick, or, if it is the one caught, it dies. */
@@ -67,6 +72,8 @@ export interface Mind {
 /** The numbers every predator has, in `PREDATORS` (tuning.ts). */
 export interface Habits {
   seasons: readonly Season[];
+  /** It keeps out of sight while it rains (§4.7). */
+  hidesFromRain?: boolean;
   /** It never shows up before this day. */
   fromDay: number;
   /** When it looks around, and when it can come. */
@@ -90,17 +97,35 @@ export interface Habits {
  */
 export interface Predator {
   kind: PredatorKind;
-  measure: Measure;
+  measure: Reading;
+  /** The measure from which a place interests it. */
+  threshold: number;
   habits: Habits;
   /** How many places it tells apart, and a cell that stands for each. */
   places(map: GameMap): number;
   cellOf(map: GameMap, place: number): number;
-  /** Its measure right now in every place where it can hunt, 0 in the others. */
-  sense(state: GameState): ArrayLike<number>;
+  /** Its measure right now in every place where it can hunt, 0 in the others. Good until the next call. */
+  sense(state: GameState): Float32Array;
   /** Where exactly it goes, in a place that has caught its eye. */
   aim(state: GameState, place: number): number;
-  /** False when, during the signal, what it came for is no longer there. */
+  /** How much faster it notices a place, for reasons of its own; 1 when left out. */
+  haste?(state: GameState, place: number): number;
+  /** Gets a new visit ready, if there is more to it than a place. */
+  setOut?(state: GameState, visit: Visit): void;
+  /** True when the signal is over; when left out, after `signalTicks`. */
+  ready?(state: GameState, visit: Visit): boolean;
+  /** Called at each tick of the signal. False when what it came for is no longer there. */
   stillWorth(state: GameState, visit: Visit): boolean;
   /** One tick of action; false when it leaves. */
   act(state: GameState, visit: Visit): boolean;
+}
+
+/** Hands out the same array each time, full of zeros: predators look around too often to make a new one. */
+export function blankReader(): (places: number) => Float32Array {
+  let kept = new Float32Array(0);
+  return (places) => {
+    if (kept.length === places) kept.fill(0);
+    else kept = new Float32Array(places);
+    return kept;
+  };
 }

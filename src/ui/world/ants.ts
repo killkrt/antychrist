@@ -48,7 +48,7 @@ export function createAntsView(ground: Ground, footing: (x: number, z: number) =
   const outline = antShape(true);
   shape.setAttribute('gait', gait);
   outline.setAttribute('gait', gait);
-  const bodies = new THREE.InstancedMesh(shape, bodyMaterial(light), COLONY.maxWorkers);
+  const bodies = new THREE.InstancedMesh(shape, antMaterial(light.antEdge), COLONY.maxWorkers);
   const hidden = new THREE.InstancedMesh(outline, hiddenMaterial(light), COLONY.maxWorkers);
   const shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowMaterial(light), COLONY.maxWorkers);
   hidden.instanceMatrix = shadows.instanceMatrix = bodies.instanceMatrix;
@@ -175,9 +175,9 @@ function walking(material: THREE.Material, extra: (shader: { uniforms: Record<st
 }
 
 /** Dark, polished shell with a lit edge: the edge is what keeps ants readable on dark ground. */
-function bodyMaterial(light: Daylight): THREE.Material {
+export function antMaterial(edge: THREE.IUniform<THREE.Color>, colour = 0x2a0f08): THREE.Material {
   const material = new THREE.MeshStandardMaterial({
-    color: 0x2a0f08,
+    color: colour,
     roughness: 0.34,
     envMapIntensity: 1.3,
     // Marks where ants are, so that their hidden outline is drawn only where something covers them.
@@ -186,7 +186,7 @@ function bodyMaterial(light: Daylight): THREE.Material {
     stencilZPass: THREE.ReplaceStencilOp,
   });
   walking(material, (shader) => {
-    shader.uniforms.edge = light.antEdge;
+    shader.uniforms.edge = edge;
     shader.fragmentShader = `uniform vec3 edge;\n${shader.fragmentShader}`.replace(
       '#include <opaque_fragment>',
       `outgoingLight += edge * pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.);\n#include <opaque_fragment>`,
